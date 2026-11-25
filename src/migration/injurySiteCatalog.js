@@ -42,7 +42,15 @@ function parseInjuryField(raw) {
   return { siteTokens, severityFromInjury: null };
 }
 
-async function syncInjurySiteCatalog(sourceConn, targetConn, { truncate = true } = {}) {
+/**
+ * Arma ref_injury_site con los sitios que aparecen en los leads.
+ *
+ * `scanLeads: false` salta el recorrido de la tabla de leads. Los ciclos
+ * incrementales lo usan: flushLeadBatch ya crea al vuelo el sitio que le falte
+ * a cada lead que migra, y el recorrido completo (6 pasadas sobre tblLeads_src
+ * más un INSERT por sitio) era el 33 % del tiempo de la base en 35 días.
+ */
+async function syncInjurySiteCatalog(sourceConn, targetConn, { truncate = true, scanLeads = true } = {}) {
   const tgtDb = config.target.database;
 
   if (truncate) {
@@ -50,6 +58,8 @@ async function syncInjurySiteCatalog(sourceConn, targetConn, { truncate = true }
     await targetConn.query(`TRUNCATE TABLE \`${tgtDb}\`.ref_injury_site`);
     await targetConn.query('SET FOREIGN_KEY_CHECKS = 1');
   }
+
+  if (!scanLeads) return { inserted: 0, total: null };
 
   const leadsSql = config.sourceLeads.sql;
   const leadsConn = config.sourceLeads.onTarget ? targetConn : sourceConn;
@@ -74,15 +84,28 @@ async function syncInjurySiteCatalog(sourceConn, targetConn, { truncate = true }
     }
   }
 
-  let inserted = 0;
+  // Solo los que faltan, en un único INSERT. El IGNORE cubre claves que la
+  // collation de la base iguala y JS no (acentos, por ejemplo).
+  const [existing] = await targetConn.query(
+    `SELECT normalized_name FROM \`${tgtDb}\`.ref_injury_site`
+  );
+  const known = new Set(existing.map((r) => r.normalized_name));
+  const fresh = [];
   for (const item of siteKeys) {
     const { token, nk } = JSON.parse(item);
+    if (known.has(nk)) continue;
+    known.add(nk);
+    fresh.push([token, nk]);
+  }
+
+  let inserted = 0;
+  if (fresh.length) {
     const [res] = await targetConn.query(
       `INSERT IGNORE INTO \`${tgtDb}\`.ref_injury_site (display_name, normalized_name)
-       VALUES (?, ?)`,
-      [token, nk]
+       VALUES ?`,
+      [fresh]
     );
-    inserted += res.affectedRows;
+    inserted = res.affectedRows;
   }
 
   const [[{ total }]] = await targetConn.query(

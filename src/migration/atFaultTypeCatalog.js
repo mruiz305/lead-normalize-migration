@@ -12,7 +12,12 @@ function normalizeKey(name) {
   return s.toLowerCase().replace(/\s+/g, ' ');
 }
 
-async function syncAtFaultTypeCatalog(sourceConn, targetConn, { truncate = true } = {}) {
+/**
+ * Copia el catálogo de prod y suma los tipos que aparecen en los leads.
+ * `scanLeads: false` salta el recorrido de la tabla de leads (ver
+ * syncInjurySiteCatalog): flushLeadBatch crea al vuelo el tipo que falte.
+ */
+async function syncAtFaultTypeCatalog(sourceConn, targetConn, { truncate = true, scanLeads = true } = {}) {
   const srcDb = config.source.database;
   const tgtDb = config.target.database;
 
@@ -43,6 +48,11 @@ async function syncAtFaultTypeCatalog(sourceConn, targetConn, { truncate = true 
     fromProd += 1;
   }
 
+  if (!scanLeads) {
+    console.log(`  ✓ ref_at_fault_type: prod ${fromProd} (leads omitidos)`);
+    return { fromProd, fromLeads: 0, total: null };
+  }
+
   const leadsSql = config.sourceLeads.sql;
   const leadsConn = config.sourceLeads.onTarget ? targetConn : sourceConn;
   const [leadRows] = await leadsConn.query(`
@@ -54,16 +64,26 @@ async function syncAtFaultTypeCatalog(sourceConn, targetConn, { truncate = true 
     ) u WHERE val IS NOT NULL
   `);
 
-  let fromLeads = 0;
+  const [existing] = await targetConn.query(
+    `SELECT normalized_name FROM \`${tgtDb}\`.ref_at_fault_type`
+  );
+  const known = new Set(existing.map((r) => r.normalized_name));
+  const fresh = [];
   for (const { val } of leadRows) {
     const nk = normalizeKey(val);
-    if (!nk) continue;
+    if (!nk || known.has(nk)) continue;
+    known.add(nk);
+    fresh.push([val, nk]);
+  }
+
+  let fromLeads = 0;
+  if (fresh.length) {
     const [res] = await targetConn.query(
       `INSERT IGNORE INTO \`${tgtDb}\`.ref_at_fault_type (display_name, normalized_name)
-       VALUES (?, ?)`,
-      [val, nk]
+       VALUES ?`,
+      [fresh]
     );
-    fromLeads += res.affectedRows;
+    fromLeads = res.affectedRows;
   }
 
   const [[{ total }]] = await targetConn.query(
