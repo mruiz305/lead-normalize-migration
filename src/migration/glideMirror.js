@@ -119,6 +119,61 @@ async function flush(targetConn, spec, batch) {
   return written;
 }
 
+/**
+ * Glide reescribe estas tablas completas cada pocos minutos, y row_changed_at
+ * (ON UPDATE CURRENT_TIMESTAMP) queda en el último minuto para todas las filas.
+ * Medido el 2026-11-24: 67,016 de 67,016 en tblLeadsDataLegalClinicalStatus y
+ * 125,462 de 125,462 en tblLeadsLogsStatus. La ventana incremental trae
+ * entonces la tabla entera en cada ciclo, y reescribirla costaba ~1,100 M filas
+ * en 35 días. Por eso, antes de escribir, se descartan las filas cuyos datos
+ * ya están iguales en destino. row_changed_at no cuenta: cambia aunque el dato no.
+ */
+const IGNORED_ON_COMPARE = new Set(['row_changed_at']);
+const COMPARE_CHUNK = 5000;
+
+/** Igualdad por valor entre lo que entrega el origen y lo que devuelve el destino. */
+function sameValue(a, b) {
+  if (a == null || b == null) return a == null && b == null;
+  if (a instanceof Date || b instanceof Date) {
+    const ta = a instanceof Date ? a.getTime() : new Date(a).getTime();
+    const tb = b instanceof Date ? b.getTime() : new Date(b).getTime();
+    return ta === tb;
+  }
+  if (Buffer.isBuffer(a) || Buffer.isBuffer(b)) return String(a) === String(b);
+  if (typeof a === 'boolean') a = a ? 1 : 0;
+  if (typeof b === 'boolean') b = b ? 1 : 0;
+  // DECIMAL llega como string y DOUBLE como número: se comparan como número
+  // solo cuando uno de los dos ya es número, para no igualar '007' con '7'.
+  if (typeof a === 'number' || typeof b === 'number') return Number(a) === Number(b);
+  return String(a) === String(b);
+}
+
+/** Deja solo las filas nuevas o con algún dato distinto al de destino. */
+async function keepChanged(targetConn, spec, rows) {
+  if (!rows.length) return rows;
+  const db = config.target.database;
+  const { table, columns } = spec;
+  const pk = columns[0];
+  const compared = columns
+    .map((c, i) => [c, i])
+    .filter(([c]) => !IGNORED_ON_COMPARE.has(c));
+
+  const out = [];
+  for (let i = 0; i < rows.length; i += COMPARE_CHUNK) {
+    const slice = rows.slice(i, i + COMPARE_CHUNK);
+    const [local] = await targetConn.query(
+      `SELECT ${columns.join(', ')} FROM \`${db}\`.${table} WHERE ${pk} IN (?)`,
+      [slice.map((r) => r[0])]
+    );
+    const byPk = new Map(local.map((r) => [String(r[pk]), r]));
+    for (const row of slice) {
+      const prev = byPk.get(String(row[0]));
+      if (!prev || compared.some(([c, idx]) => !sameValue(row[idx], prev[c]))) out.push(row);
+    }
+  }
+  return out;
+}
+
 /** Glide a veces tiene 2 Ids para el mismo lead; UNIQUE(id_lead) no admite dos en el mismo INSERT. */
 function dedupeByLead(batch, spec) {
   const leadIdx = spec.columns.indexOf("id_lead");
@@ -142,6 +197,7 @@ async function mirrorGlideTable(sourceConn, targetConn, spec, { full = false, on
 
   let read = 0;
   let written = 0;
+  let unchanged = 0;
   let sinLead = 0;
 
   for await (const rows of readSourcePages(sourceConn, spec.sourceTable, spec.select, since)) {
@@ -155,17 +211,21 @@ async function mirrorGlideTable(sourceConn, targetConn, spec, { full = false, on
       }
       batch.push(spec.mapRow(r, idLead));
     }
-    const toWrite = spec.uniqueLead ? dedupeByLead(batch, spec) : batch;
+    const deduped = spec.uniqueLead ? dedupeByLead(batch, spec) : batch;
+    const toWrite = await keepChanged(targetConn, spec, deduped);
+    unchanged += deduped.length - toWrite.length;
     written += await flush(targetConn, spec, toWrite);
-    if (onProgress) onProgress({ read, written, sinLead });
+    if (onProgress) onProgress({ read, written, unchanged, sinLead });
   }
 
-  return { since, read, written, sinLead };
+  return { since, read, written, unchanged, sinLead };
 }
 
 module.exports = {
   OVERLAP_MINUTES,
   resolveSince,
   flush,
+  sameValue,
+  keepChanged,
   mirrorGlideTable,
 };

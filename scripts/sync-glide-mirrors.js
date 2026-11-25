@@ -70,7 +70,7 @@ async function main() {
 
         const stats = await mirrorGlideTable(sourceConn, targetConn, spec, { full });
         console.log(
-          `  leídas ${stats.read} · escritas ${stats.written}` +
+          `  leídas ${stats.read} · escritas ${stats.written} · sin cambios ${stats.unchanged}` +
             (stats.sinLead ? ` · ${stats.sinLead} sin lead local` : '')
         );
 
