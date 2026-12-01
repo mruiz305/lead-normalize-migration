@@ -220,7 +220,11 @@ SELECT
   l.glide_id AS IdLead,
   CAST(l.glide_id AS CHAR) AS IdLeadStr,
   l.id_lead_old AS IdLeadOld,
-  COALESCE(ra.display_name, ir.attorney_raw) AS Attorney,
+  COALESCE(
+    CASE WHEN NULLIF(TRIM(src.attorney), '') IS NULL THEN NULL ELSE src.attorney END,
+    ra.display_name,
+    ir.attorney_raw
+  ) AS Attorney,
   COALESCE(rtl.display_name, ir.tx_raw) AS TxLocation,
   rcs.clinicalStatus AS ClinicalStatus,
   rlg.legalStatus AS LegalStatus,
@@ -239,6 +243,7 @@ SELECT
   ) AS row_changed_at,
   COALESCE(ra.is_misc, 0) AS isMiscellaneous
 FROM `lead` l
+LEFT JOIN tblLeads_src src ON src.idLead = l.glide_id
 LEFT JOIN lead_legal ll ON ll.id_lead = l.id_lead
 LEFT JOIN lead_clinical lc ON lc.id_lead = l.id_lead
 LEFT JOIN ref_attorney ra ON ra.id_attorney = ll.id_attorney

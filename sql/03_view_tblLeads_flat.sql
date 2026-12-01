@@ -1,6 +1,7 @@
 -- =============================================================================
 -- v_tblLeads — mismas 189 columnas, mismo orden y nombres que dbProduction.tblLeads
--- Columnas no migradas → NULL. attorney/txLocation usan import_reject si FK falló.
+-- Columnas no migradas → NULL. attorney: raw de tblLeads_src (paridad prod/Glide),
+--   luego catálogo, luego import_reject si FK falló. txLocation: catálogo / reject.
 -- `updated`: GREATEST de lead + satélites (+ notes/events) para incremental ETL
 --   (etl_table_config.changeColumn = 'updated').
 -- Agregados van en JOIN LATERAL (por id_lead), no en tablas derivadas globales.
@@ -65,7 +66,11 @@ SELECT
   rtl.tx_group AS txContractGroup,
   lc.appointment_at AS appointmentDateTime,
   lc.is_telemedicine AS isTeleMedicine,
-  COALESCE(ra.display_name, ir.attorney_raw) AS attorney,
+  COALESCE(
+    CASE WHEN NULLIF(TRIM(src.attorney), '') IS NULL THEN NULL ELSE src.attorney END,
+    ra.display_name,
+    ir.attorney_raw
+  ) AS attorney,
   ra.firm_name AS attyFirm,
   ra.contract_group AS attyContractGroup,
   l.internal_source AS internalSource,
@@ -277,6 +282,7 @@ SELECT
   l.requested_drop AS requestedDrop
 
 FROM `lead` l
+LEFT JOIN tblLeads_src src ON src.idLead = l.glide_id
 LEFT JOIN lead_org_snapshot org ON org.id_lead = l.id_lead
 LEFT JOIN refLeadStatus rls ON rls.idLeadStatus = l.id_lead_status
 LEFT JOIN ref_lead_stage stg ON stg.id_stage = l.id_stage
