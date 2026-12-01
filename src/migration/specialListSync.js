@@ -14,7 +14,12 @@ const config = require('../config');
 const DEFAULT_MAX_DELETES = 300;
 
 function normStatus(s) {
-  return String(s ?? '').trim().toUpperCase() === 'DROPPED' ? 'DROPPED' : 'ACTIVE';
+  const v = String(s ?? '').trim().toUpperCase();
+  if (v === 'DROPPED') return 'DROPPED';
+  // Prod usa REF OUT en SpecialList; colapsarlo a ACTIVE hace que el datamart
+  // nuevo pinte ACTIVE en el log cuando prod pinta REF OUT (~35 leads).
+  if (v === 'REF OUT' || v === 'REFOUT' || v === 'REFERRED OUT') return 'REF OUT';
+  return 'ACTIVE';
 }
 
 function normKey(id) {

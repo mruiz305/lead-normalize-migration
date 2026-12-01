@@ -4,7 +4,7 @@ SET NAMES utf8mb4;
 CREATE TABLE IF NOT EXISTS ref_special_list (
   id_special_list int NOT NULL AUTO_INCREMENT,
   lead_key varchar(100) NOT NULL COMMENT 'id_lead, id_lead_old o legacy id como string',
-  status_code enum('ACTIVE','DROPPED') NOT NULL,
+  status_code VARCHAR(32) NOT NULL,
   notes varchar(255) DEFAULT NULL,
   is_active tinyint(1) NOT NULL DEFAULT 1,
   legacy_id varchar(100) DEFAULT NULL,

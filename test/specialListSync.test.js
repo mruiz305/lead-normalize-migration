@@ -31,9 +31,11 @@ describe('diffSpecialList', () => {
 });
 
 describe('normStatus', () => {
-  it('solo DROPPED es DROPPED, como el seed original', () => {
+  it('conserva DROPPED y REF OUT; el resto es ACTIVE', () => {
     assert.equal(normStatus('dropped'), 'DROPPED');
-    assert.equal(normStatus('REF OUT'), 'ACTIVE');
+    assert.equal(normStatus('REF OUT'), 'REF OUT');
+    assert.equal(normStatus('Referred Out'), 'REF OUT');
     assert.equal(normStatus(null), 'ACTIVE');
+    assert.equal(normStatus('Active'), 'ACTIVE');
   });
 });
