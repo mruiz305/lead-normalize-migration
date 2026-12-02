@@ -209,6 +209,25 @@ function hasUsableEmail(r) {
 }
 
 /**
+ * Glide borra un usuario y lo crea de nuevo con otro rowId: el viejo se quedaba activo
+ * en app_user y repetía el email en g_users (duplica leads en el datamart). Solo se marca
+ * si el mismo email sigue vigente en Glide, así una carga parcial no apaga a nadie.
+ */
+function findRemovedFromGlide(existing, glideRows) {
+  const glideRowIds = new Set(glideRows.map((r) => normRowId(r.rowId)));
+  const glideEmails = new Set(
+    glideRows.map((r) => (normText(r.email) || '').toLowerCase()).filter(Boolean)
+  );
+  return existing
+    .filter((r) => {
+      const rid = normRowId(r.legacy_row_id);
+      const em = (normText(r.email) || '').toLowerCase();
+      return rid && !glideRowIds.has(rid) && em && glideEmails.has(em);
+    })
+    .map((r) => Number(r.id_user));
+}
+
+/**
  * Upsert g_users → app_user usando rowId (legacy_row_id) como llave.
  * Una fila app_user por Glide rowId. Email se actualiza si cambia; no decide alta/edición.
  */
@@ -333,6 +352,15 @@ async function upsertAppUsersFromGUsers(sourceConn, targetConn, {
     }
   }
 
+  const removedIds = findRemovedFromGlide(existing, usableRows);
+  if (!dryRun && removedIds.length) {
+    await targetConn.query(
+      `UPDATE \`${tgt}\`.app_user SET is_active = 0, hr_status = 'Removed'
+       WHERE id_user IN (?) AND NOT (hr_status <=> 'Removed')`,
+      [removedIds]
+    );
+  }
+
   const [[{ afterCount }]] = dryRun
     ? [[{ afterCount: beforeCount }]]
     : await targetConn.query(`SELECT COUNT(*) AS afterCount FROM \`${tgt}\`.app_user`);
@@ -356,6 +384,7 @@ async function upsertAppUsersFromGUsers(sourceConn, targetConn, {
     insertedUsers,
     updated: toUpdate.length,
     skippedTermedNew,
+    removedFromGlide: removedIds.length,
     upserted: dryRun ? 0 : upserted,
     beforeCount: Number(beforeCount),
     afterCount: dryRun ? Number(beforeCount) : Number(afterCount),
@@ -372,5 +401,6 @@ module.exports = {
   loadGUsersRows,
   loadCatalogMaps,
   rowToParams,
+  findRemovedFromGlide,
   upsertAppUsersFromGUsers,
 };
