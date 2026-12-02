@@ -134,4 +134,6 @@ LEFT JOIN (
   INNER JOIN ref_contact_channel_type ct ON ct.id_channel_type = uc.id_channel_type
   WHERE ct.type_code = 'SOCIAL_INSTAGRAM' AND uc.is_active = 1
   GROUP BY uc.id_user
-) uc_ig ON uc_ig.id_user = u.id_user;
+) uc_ig ON uc_ig.id_user = u.id_user
+-- 'Removed' = borrado en Glide y recreado con otro rowId (appUserSync); prod ya no lo tiene.
+WHERE NOT (u.hr_status <=> 'Removed');
