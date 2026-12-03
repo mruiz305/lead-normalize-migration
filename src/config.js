@@ -65,6 +65,28 @@ function readIdentityDb() {
 
 const identity = readIdentityDb();
 
+/** case_service_dev.tx_location — mismo servidor que SRC_ALT, no el de TNFG_INTAKE. */
+function readPortalCaseDb() {
+  const host = (process.env.SRC_ALT_DB_HOST || '').trim();
+  const user = (process.env.SRC_ALT_DB_USER || '').trim();
+  const password = process.env.SRC_ALT_DB_PASSWORD ?? '';
+  const database = (
+    process.env.MIG_PORTAL_CASE_DATABASE ||
+    process.env.SRC_ALT_DB_DATABASE ||
+    'case_service_dev'
+  ).trim();
+  if (!host || !user || !database) return null;
+  return {
+    host,
+    port: Number(process.env.SRC_ALT_DB_PORT || 3306),
+    user,
+    password,
+    database,
+  };
+}
+
+const portalCase = readPortalCaseDb();
+
 function sameConnection(a, b) {
   if (!b) return true;
   return (
@@ -103,6 +125,7 @@ module.exports = {
   sourceLeads,
   security,
   identity,
+  portalCase,
   hasSeparateSource: source != null && !sameConnection(target, source),
   // Solo host:port reales. MIG_SOURCE_LEADS_ON_TARGET no implica mismo MySQL
   // (staging en TNFG_INTAKE; tblLeadComments sigue en otro servidor).
