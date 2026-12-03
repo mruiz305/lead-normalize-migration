@@ -52,6 +52,7 @@ async function main() {
       console.log(`  actualizados:      ${stats.updated}`);
       if (stats.skippedNoEmail) {
         console.log(`  omitidos (sin email): ${stats.skippedNoEmail}`);
+        console.log(`  borrados en Glide: ${stats.removedFromGlide} (email repetido → hr_status Removed)`);
       }
       if (stats.remappedIds) {
         console.log(`  id_user reasignados (PK ocupada): ${stats.remappedIds}`);

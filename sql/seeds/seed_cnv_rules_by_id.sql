@@ -24,6 +24,11 @@ INSERT INTO ref_cnv_rule (rule_code, description, priority, cnv_value, condition
   JSON_OBJECT('id_accident_state', (SELECT id_state FROM ref_state WHERE state_name = 'Minnesota' LIMIT 1), 'date_came_in_on_or_after', '2026-09-01')),
 ('cnv_state_nevada_oct_2026', 'Nevada Oct 2026 → 1 (pisa el 0.5 del estado)', 110, 1.00,
   JSON_OBJECT('id_accident_state', (SELECT id_state FROM ref_state WHERE state_name = 'Nevada' LIMIT 1), 'date_came_in_from', '2026-10-01', 'date_came_in_to', '2026-10-31')),
+-- UPDATE 1-D de prod (sp_cnv_value_result, 2026-12-01): Indiana y Pennsylvania → 0.5 en dic 2026.
+('cnv_state_indiana_dec_2026', 'Indiana Dic 2026 → 0.5', 106, 0.50,
+  JSON_OBJECT('id_accident_state', (SELECT id_state FROM ref_state WHERE state_name = 'Indiana' LIMIT 1), 'date_came_in_from', '2026-12-01', 'date_came_in_to', '2026-12-31')),
+('cnv_state_pennsylvania_dec_2026', 'Pennsylvania Dic 2026 → 0.5', 107, 0.50,
+  JSON_OBJECT('id_accident_state', (SELECT id_state FROM ref_state WHERE state_name = 'Pennsylvania' LIMIT 1), 'date_came_in_from', '2026-12-01', 'date_came_in_to', '2026-12-31')),
 
 ('cnv_no_case_clinical_dropped', 'NO CASE + Clinical DROPPED + visits<12', 200, 0.00,
   JSON_OBJECT('id_legal_dim', 13, 'id_clinical_dim', 16, 'visits_lt', 12)),
