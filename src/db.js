@@ -27,6 +27,7 @@ const sourcePool = config.hasSeparateSource
   : targetPool;
 const securityPool = config.security ? createPool(config.security) : null;
 const identityPool = config.identity ? createPool(config.identity) : null;
+const portalPool = config.portalCase ? createPool(config.portalCase) : null;
 
 async function withTarget(fn) {
   const conn = await targetPool.getConnection();
@@ -58,6 +59,18 @@ async function withSecurity(fn) {
   }
 }
 
+async function withPortal(fn) {
+  if (!portalPool) {
+    throw new Error('SRC_ALT_DB_* no configurado para case_service');
+  }
+  const conn = await portalPool.getConnection();
+  try {
+    return await fn(conn);
+  } finally {
+    conn.release();
+  }
+}
+
 async function withIdentity(fn) {
   if (!identityPool) {
     throw new Error('SRC_ALT_DB_* o MIG_IDENTITY_* no configurado para identity_service_dev');
@@ -81,6 +94,9 @@ async function closeAll() {
   if (identityPool) {
     await identityPool.end();
   }
+  if (portalPool) {
+    await portalPool.end();
+  }
 }
 
 module.exports = {
@@ -92,5 +108,6 @@ module.exports = {
   withSource,
   withSecurity,
   withIdentity,
+  withPortal,
   closeAll,
 };

@@ -323,9 +323,9 @@ async function main() {
       console.log('  org snapshot ← tblLeads (no g_users / hierarchy_membership)');
       await syncInsuranceCatalog(sourceConn, targetConn, { truncate: false, afterId: 0 });
       await seedAccidentLocationTypes(targetConn);
-      await syncAtFaultTypeCatalog(sourceConn, targetConn, { truncate: false });
+      await syncAtFaultTypeCatalog(sourceConn, targetConn, { truncate: false, scanLeads: false });
       await seedSeverityLevels(targetConn);
-      await syncInjurySiteCatalog(sourceConn, targetConn, { truncate: false });
+      await syncInjurySiteCatalog(sourceConn, targetConn, { truncate: false, scanLeads: false });
       const maps = await loadCatalogMaps(targetConn);
 
       if (opts.portalOnly) {

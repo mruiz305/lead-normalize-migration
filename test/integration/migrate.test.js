@@ -64,8 +64,10 @@ describe("migrate fixture", () => {
       `);
       const [[parties]] = await conn.query(`SELECT COUNT(*) AS n FROM \`${db}\`.lead_party`);
       const [[miss]] = await conn.query(`
-        SELECT COUNT(*) AS n FROM \`${db}\`.import_reject
-        WHERE reject_reason = 'office_catalog_miss' AND id_lead = 1009
+        SELECT COUNT(*) AS n
+        FROM \`${db}\`.import_reject r
+        INNER JOIN \`${db}\`.\`lead\` l ON l.id_lead = r.id_lead
+        WHERE r.reject_reason = 'office_catalog_miss' AND l.glide_id = 1009
       `);
       const [[officeOk]] = await conn.query(`
         SELECT COUNT(*) AS n FROM \`${db}\`.\`lead\`

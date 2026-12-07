@@ -42,7 +42,15 @@ function parseInjuryField(raw) {
   return { siteTokens, severityFromInjury: null };
 }
 
-async function syncInjurySiteCatalog(sourceConn, targetConn, { truncate = true } = {}) {
+/**
+ * Arma ref_injury_site con los sitios que aparecen en los leads.
+ *
+ * `scanLeads: false` salta el recorrido de la tabla de leads. Los ciclos
+ * incrementales lo usan: flushLeadBatch ya crea al vuelo el sitio que le falte
+ * a cada lead que migra, y el recorrido completo (6 pasadas sobre tblLeads_src
+ * más un INSERT por sitio) era el 33 % del tiempo de la base en 35 días.
+ */
+async function syncInjurySiteCatalog(sourceConn, targetConn, { truncate = true, scanLeads = true } = {}) {
   const tgtDb = config.target.database;
 
   if (truncate) {
@@ -51,18 +59,22 @@ async function syncInjurySiteCatalog(sourceConn, targetConn, { truncate = true }
     await targetConn.query('SET FOREIGN_KEY_CHECKS = 1');
   }
 
+  if (!scanLeads) return { inserted: 0, total: null };
+
   const leadsSql = config.sourceLeads.sql;
   const leadsConn = config.sourceLeads.onTarget ? targetConn : sourceConn;
   const [rows] = await leadsConn.query(`
-    SELECT DISTINCT val FROM (
-      SELECT TRIM(injuries) AS val FROM ${leadsSql}
-        WHERE injuries IS NOT NULL AND TRIM(injuries) <> ''
-      UNION SELECT TRIM(psngr1Injuries) FROM ${leadsSql} WHERE psngr1Injuries IS NOT NULL AND TRIM(psngr1Injuries) <> ''
-      UNION SELECT TRIM(psngr2Injuries) FROM ${leadsSql} WHERE psngr2Injuries IS NOT NULL AND TRIM(psngr2Injuries) <> ''
-      UNION SELECT TRIM(psngr3Injuries) FROM ${leadsSql} WHERE psngr3Injuries IS NOT NULL AND TRIM(psngr3Injuries) <> ''
-      UNION SELECT TRIM(psngr4Injuries) FROM ${leadsSql} WHERE psngr4Injuries IS NOT NULL AND TRIM(psngr4Injuries) <> ''
-      UNION SELECT TRIM(psngr5Injuries) FROM ${leadsSql} WHERE psngr5Injuries IS NOT NULL AND TRIM(psngr5Injuries) <> ''
-    ) u WHERE val IS NOT NULL
+    SELECT DISTINCT TRIM(v) AS val
+    FROM ${leadsSql} AS t
+    CROSS JOIN LATERAL (
+      SELECT t.injuries AS v
+      UNION ALL SELECT t.psngr1Injuries
+      UNION ALL SELECT t.psngr2Injuries
+      UNION ALL SELECT t.psngr3Injuries
+      UNION ALL SELECT t.psngr4Injuries
+      UNION ALL SELECT t.psngr5Injuries
+    ) AS x
+    WHERE v IS NOT NULL AND TRIM(v) <> ''
   `);
 
   const siteKeys = new Set();
@@ -74,15 +86,28 @@ async function syncInjurySiteCatalog(sourceConn, targetConn, { truncate = true }
     }
   }
 
-  let inserted = 0;
+  // Solo los que faltan, en un único INSERT. El IGNORE cubre claves que la
+  // collation de la base iguala y JS no (acentos, por ejemplo).
+  const [existing] = await targetConn.query(
+    `SELECT normalized_name FROM \`${tgtDb}\`.ref_injury_site`
+  );
+  const known = new Set(existing.map((r) => r.normalized_name));
+  const fresh = [];
   for (const item of siteKeys) {
     const { token, nk } = JSON.parse(item);
+    if (known.has(nk)) continue;
+    known.add(nk);
+    fresh.push([token, nk]);
+  }
+
+  let inserted = 0;
+  if (fresh.length) {
     const [res] = await targetConn.query(
       `INSERT IGNORE INTO \`${tgtDb}\`.ref_injury_site (display_name, normalized_name)
-       VALUES (?, ?)`,
-      [token, nk]
+       VALUES ?`,
+      [fresh]
     );
-    inserted += res.affectedRows;
+    inserted = res.affectedRows;
   }
 
   const [[{ total }]] = await targetConn.query(

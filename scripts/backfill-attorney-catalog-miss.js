@@ -9,6 +9,7 @@
  *   node scripts/backfill-attorney-catalog-miss.js --dry-run
  *   node scripts/backfill-attorney-catalog-miss.js
  *   node scripts/backfill-attorney-catalog-miss.js --id 555528
+ *   node scripts/backfill-attorney-catalog-miss.js --full   (también legal null sin reject)
  */
 require('dotenv').config({ path: require('path').join(__dirname, '../.env') });
 const config = require('../src/config');
@@ -17,10 +18,11 @@ const { loadAttorneyMap } = require('../src/migration/attorneyCatalog');
 
 async function main() {
   const dryRun = process.argv.includes('--dry-run');
+  const full = process.argv.includes('--full');
   const idIdx = process.argv.indexOf('--id');
   const onlyId = idIdx >= 0 ? Number(process.argv[idIdx + 1]) : null;
 
-  console.log(`Backfill attorney miss / null${dryRun ? ' (dry-run)' : ''}`);
+  console.log(`Backfill attorney miss${full ? ' / null (full)' : ''}${dryRun ? ' (dry-run)' : ''}`);
   if (onlyId) console.log(`  solo id_lead=${onlyId}`);
 
   await withTarget(async (conn) => {
@@ -28,8 +30,13 @@ async function main() {
     const { resolveAttorneyId } = await loadAttorneyMap(conn);
     const DEST = process.env.MIG_SOURCE_LEADS_TABLE || 'tblLeads_src';
 
-    // Candidatos: reject catalog_miss O legal null con attorney en staging
-    let sql = `
+    // Por defecto, candidatos = rejects catalog_miss: el pipeline registra uno
+    // por cada abogado que no resuelve (pipeline.js resolveAttorneyFk), así que
+    // es la lista de pendientes. Arranca de idx_reject_field: costo 278 en EXPLAIN.
+    // --full: además recorre todos los leads buscando legal null con attorney
+    // en staging (costo 422,978; corría cada ciclo y sumaba 24,199 s en 35 días).
+    let sql = full
+      ? `
       SELECT
         l.id_lead,
         ll.id_attorney AS current_id,
@@ -44,6 +51,18 @@ async function main() {
           ir.id_reject IS NOT NULL
           OR (ll.id_attorney IS NULL AND src.attorney IS NOT NULL AND TRIM(src.attorney) <> '')
         )
+    `
+      : `
+      SELECT
+        l.id_lead,
+        ll.id_attorney AS current_id,
+        COALESCE(NULLIF(TRIM(ir.raw_value), ''), NULLIF(TRIM(src.attorney), '')) AS raw_value,
+        ir.id_reject
+      FROM \`${db}\`.import_reject ir
+      JOIN \`${db}\`.\`lead\` l ON l.id_lead = ir.id_lead
+      LEFT JOIN \`${db}\`.lead_legal ll ON ll.id_lead = l.id_lead
+      LEFT JOIN \`${db}\`.\`${DEST}\` src ON src.idLead = COALESCE(l.glide_id, l.id_lead)
+      WHERE ir.field_name = 'attorney' AND ir.reject_reason = 'catalog_miss'
     `;
     const params = [];
     if (onlyId) {

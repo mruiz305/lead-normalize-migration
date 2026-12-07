@@ -84,10 +84,10 @@ async function main() {
     console.log('Cargando catálogos…');
     const maps = await loadCatalogMaps(conn);
     await syncInsuranceCatalog(sourceConn, conn, { truncate: false, afterId: 0 });
-    await syncAtFaultTypeCatalog(sourceConn, conn, { truncate: false });
+    await syncAtFaultTypeCatalog(sourceConn, conn, { truncate: false, scanLeads: false });
     await seedAccidentLocationTypes(conn);
     await seedSeverityLevels(conn);
-    await syncInjurySiteCatalog(sourceConn, conn, { truncate: false });
+    await syncInjurySiteCatalog(sourceConn, conn, { truncate: false, scanLeads: false });
 
     const colList = LEAD_SELECT_COLUMNS.map((c) => `\`${c}\``).join(', ');
     const cap =

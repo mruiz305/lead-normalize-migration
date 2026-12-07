@@ -1,4 +1,5 @@
 const config = require('../config');
+const { withPortal } = require('../db');
 const { resolvePrimaryStateId, upsertCatalogRows } = require('./attorneyCatalog');
 
 function prodStatusToActive(status) {
@@ -57,9 +58,8 @@ async function loadTxLocationMap(targetConn) {
  * Coordenadas de la ubicación del portal (case_service.tx_location). Prod las
  * tiene malas en muchas clínicas: el centro de EEUU con los ejes invertidos
  * (todas las MHC) o el centro de la ciudad. El portal guarda latitud/longitud
- * por dirección. Base configurable; vive en el mismo servidor que el destino.
+ * por dirección. Se lee en SRC_ALT (case_service), no en el servidor de intake.
  */
-const PORTAL_CASE_DATABASE = (process.env.MIG_PORTAL_CASE_DATABASE || 'case_service_dev').trim();
 
 function normName(v) {
   return String(v == null ? '' : v).trim().toLowerCase();
@@ -79,22 +79,42 @@ function portalPointWkt(latitude, longitude) {
   return `POINT(${lng} ${lat})`;
 }
 
-/** name (normalizado) → WKT. Si la base o la tabla no existen, mapa vacío. */
-async function loadPortalCoordinates(targetConn) {
+/** POINT del portal (X = longitud, Y = latitud). null si no es usable. */
+function wktFromCoordinates(stored) {
+  const m = /^POINT\(\s*([+-]?\d+(?:\.\d+)?)\s+([+-]?\d+(?:\.\d+)?)\s*\)$/i.exec(
+    String(stored ?? '').trim()
+  );
+  if (!m) return null;
+  return portalPointWkt(m[2], m[1]);
+}
+
+/** name (normalizado) → WKT. Si la otra instancia no responde, mapa vacío. */
+async function loadPortalCoordinates() {
+  const db = config.portalCase;
+  if (!db) {
+    console.warn('  ⚠ coordenadas del portal no disponibles (falta SRC_ALT_DB_*)');
+    return new Map();
+  }
   try {
-    const [rows] = await targetConn.query(
-      `SELECT name, latitude, longitude FROM \`${PORTAL_CASE_DATABASE}\`.tx_location
-       WHERE latitude IS NOT NULL AND longitude IS NOT NULL`
-    );
-    const byName = new Map();
-    for (const r of rows) {
-      const wkt = portalPointWkt(r.latitude, r.longitude);
-      if (wkt) byName.set(normName(r.name), wkt);
-    }
-    return byName;
+    return await withPortal(async (conn) => {
+      const [rows] = await conn.query(
+        `SELECT name, ST_AsText(coordinates) AS coordinates_wkt
+         FROM \`${db.database}\`.tx_location
+         WHERE coordinates IS NOT NULL`
+      );
+      const byName = new Map();
+      for (const r of rows) {
+        const wkt = wktFromCoordinates(r.coordinates_wkt);
+        if (wkt) byName.set(normName(r.name), wkt);
+      }
+      return byName;
+    });
   } catch (err) {
-    if (err.code === 'ER_NO_SUCH_TABLE' || err.code === 'ER_BAD_DB_ERROR' || err.code === 'ER_DBACCESS_DENIED_ERROR' || err.code === 'ER_TABLEACCESS_DENIED_ERROR') {
-      console.warn(`  ⚠ coordenadas del portal no disponibles (${PORTAL_CASE_DATABASE}.tx_location): ${err.code}`);
+    const skip = err.code === 'ER_NO_SUCH_TABLE' || err.code === 'ER_BAD_DB_ERROR'
+      || err.code === 'ER_DBACCESS_DENIED_ERROR' || err.code === 'ER_TABLEACCESS_DENIED_ERROR'
+      || err.code === 'ETIMEDOUT' || err.code === 'ECONNREFUSED' || err.code === 'ENOTFOUND';
+    if (skip) {
+      console.warn(`  ⚠ coordenadas del portal no disponibles (${db.host}/${db.database}.tx_location): ${err.code}`);
       return new Map();
     }
     throw err;
@@ -114,7 +134,7 @@ async function syncTxLocationCatalog(sourceConn, targetConn, stateMap = {}) {
     ORDER BY idTXLocation
   `);
 
-  const portalCoords = await loadPortalCoordinates(targetConn);
+  const portalCoords = await loadPortalCoordinates();
 
   const insertRows = [];
   let withState = 0;
@@ -183,6 +203,7 @@ async function migrateLegacyRefTXLocations(targetConn, stateMap) {
 
 module.exports = {
   portalPointWkt,
+  wktFromCoordinates,
   loadTxLocationMap,
   syncTxLocationCatalog,
   migrateLegacyRefTXLocations,

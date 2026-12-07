@@ -182,12 +182,16 @@ async function runMigrate({
 
     console.log('Paso 2b: catálogos accidente (location + at-fault type)…');
     await seedAccidentLocationTypes(targetConn);
+    // En --resume el cron no recorre tblLeads_src: flushLeadBatch crea el
+    // at-fault y el sitio que falten en los leads de esta corrida.
     await syncAtFaultTypeCatalog(sourceConn, targetConn, {
       truncate: !incremental,
+      scanLeads: !incremental,
     });
     await seedSeverityLevels(targetConn);
     await syncInjurySiteCatalog(sourceConn, targetConn, {
       truncate: !incremental,
+      scanLeads: !incremental,
     });
 
     console.log('Paso 3: cargar catálogos destino…');
