@@ -56,12 +56,13 @@ async function syncAtFaultTypeCatalog(sourceConn, targetConn, { truncate = true,
   const leadsSql = config.sourceLeads.sql;
   const leadsConn = config.sourceLeads.onTarget ? targetConn : sourceConn;
   const [leadRows] = await leadsConn.query(`
-    SELECT DISTINCT val FROM (
-      SELECT TRIM(atFaultType) AS val FROM ${leadsSql}
-        WHERE atFaultType IS NOT NULL AND TRIM(atFaultType) <> ''
-      UNION SELECT TRIM(atFaultSubType) FROM ${leadsSql}
-        WHERE atFaultSubType IS NOT NULL AND TRIM(atFaultSubType) <> ''
-    ) u WHERE val IS NOT NULL
+    SELECT DISTINCT TRIM(v) AS val
+    FROM ${leadsSql} AS t
+    CROSS JOIN LATERAL (
+      SELECT t.atFaultType AS v
+      UNION ALL SELECT t.atFaultSubType
+    ) AS x
+    WHERE v IS NOT NULL AND TRIM(v) <> ''
   `);
 
   const [existing] = await targetConn.query(
