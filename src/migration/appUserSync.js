@@ -11,6 +11,7 @@ const {
   resolveDepartmentId,
   loadRankMapByName,
   resolveRankId,
+  ensureRanksFromGUsers,
   loadJobTitleMapByName,
   resolveJobTitleId,
 } = require('./userHrCatalog');
@@ -308,6 +309,7 @@ async function upsertAppUsersFromGUsers(sourceConn, targetConn, {
   let schema = { changes: [] };
   let subOfficeCatalog = { sourceDistinct: 0, inserted: 0 };
   let companyOfficeCatalog = { added: 0, codes: [] };
+  let rankCatalog = { added: 0, names: [] };
   if (!dryRun) {
     schema = await ensureAppUserRowIdKey(targetConn);
     const extras = await ensureAppUserExtraColumns(targetConn);
@@ -317,6 +319,7 @@ async function upsertAppUsersFromGUsers(sourceConn, targetConn, {
     // mapear usuarios; si no, g_users.office queda NULL y el datamart borra officeLabel.
     // Mismas reglas que sync:offices: sin COR *, solo usuarios activos con región.
     companyOfficeCatalog = await appendMissingOfficesFromGUsers(sourceConn, targetConn);
+    rankCatalog = await ensureRanksFromGUsers(sourceConn, targetConn);
   }
   const maps = await loadCatalogMaps(targetConn);
   if (!dryRun) {
@@ -390,6 +393,7 @@ async function upsertAppUsersFromGUsers(sourceConn, targetConn, {
     afterCount: dryRun ? Number(beforeCount) : Number(afterCount),
     subOfficeCatalog,
     companyOfficeCatalog,
+    rankCatalog,
     schema,
   };
 }

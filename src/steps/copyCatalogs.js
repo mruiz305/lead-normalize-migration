@@ -111,7 +111,10 @@ async function runCopyCatalogs({ dryRun = false } = {}) {
         `  ✓ ref_department: ${deptStats.departments} filas${deptStats.seeded ? ' (seed)' : ''}`,
       );
       const rankStats = await syncRanksCatalog(sourceConn, targetConn);
-      console.log(`  ✓ ref_rank: ${rankStats.ranks} filas`);
+      console.log(
+        `  ✓ ref_rank: ${rankStats.ranks} filas` +
+          (rankStats.fromGUsers ? ` (+${rankStats.fromGUsers} desde g_users)` : ''),
+      );
       const titleStats = await syncJobTitlesCatalog(sourceConn, targetConn);
       console.log(`  ✓ ref_job_title: ${titleStats.jobTitles} filas`);
       const stateMap = await loadStateMap(targetConn);

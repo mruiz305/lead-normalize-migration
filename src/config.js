@@ -119,6 +119,19 @@ function readSourceLeads() {
 
 const sourceLeads = readSourceLeads();
 
+/** Glide Big Tables — Request Portal (native-table-ruhlJTcrYHaUD8IkaVAb). */
+function readGlide() {
+  return {
+    token: (process.env.GLIDE_TOKEN || '').trim(),
+    app: (process.env.GLIDE_APP || 'uWOQXk1dTuoaznmWzIl7').trim(),
+    requestTable: (
+      process.env.GLIDE_REQUEST_TABLE || 'native-table-ruhlJTcrYHaUD8IkaVAb'
+    ).trim(),
+  };
+}
+
+const glide = readGlide();
+
 module.exports = {
   target,
   source: resolvedSource,
@@ -126,6 +139,7 @@ module.exports = {
   security,
   identity,
   portalCase,
+  glide,
   hasSeparateSource: source != null && !sameConnection(target, source),
   // Solo host:port reales. MIG_SOURCE_LEADS_ON_TARGET no implica mismo MySQL
   // (staging en TNFG_INTAKE; tblLeadComments sigue en otro servidor).

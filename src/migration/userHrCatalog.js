@@ -62,7 +62,55 @@ async function syncRanksCatalog(sourceConn, targetConn) {
     );
   }
 
-  return { ranks: rows.length };
+  const fromUsers = await ensureRanksFromGUsers(sourceConn, targetConn);
+  return { ranks: rows.length + fromUsers.added, fromGUsers: fromUsers.added };
+}
+
+/** Nombres de g_users.rank que no están en el catálogo (trim + case). */
+function missingRankNames(catalogNames, usedNames) {
+  const have = new Set(
+    catalogNames.map((n) => String(n ?? '').trim().toLowerCase()).filter(Boolean),
+  );
+  const missing = [];
+  const seen = new Set();
+  for (const raw of usedNames) {
+    const name = String(raw ?? '').trim();
+    const key = name.toLowerCase();
+    if (!name || have.has(key) || seen.has(key)) continue;
+    seen.add(key);
+    missing.push(name);
+  }
+  return missing;
+}
+
+/** BA y otros ranks que viven en g_users y no en prod.ranks. */
+async function ensureRanksFromGUsers(sourceConn, targetConn) {
+  const src = config.source.database;
+  const tgt = config.target.database;
+  const [catalog] = await targetConn.query(`SELECT rank_name FROM \`${tgt}\`.ref_rank`);
+  const [used] = await sourceConn.query(`
+    SELECT DISTINCT TRIM(rank) AS rank_name
+    FROM \`${src}\`.g_users
+    WHERE rank IS NOT NULL AND TRIM(rank) <> ''
+  `);
+  const missing = missingRankNames(
+    catalog.map((r) => r.rank_name),
+    used.map((r) => r.rank_name),
+  );
+  if (!missing.length) return { added: 0, names: [] };
+
+  const [[{ m }]] = await targetConn.query(
+    `SELECT COALESCE(MAX(rank_id), 0) AS m FROM \`${tgt}\`.ref_rank`,
+  );
+  let nextId = Number(m);
+  for (const name of missing) {
+    nextId += 1;
+    await targetConn.query(
+      `INSERT INTO \`${tgt}\`.ref_rank (rank_id, rank_name, is_active) VALUES (?, ?, 1)`,
+      [nextId, name],
+    );
+  }
+  return { added: missing.length, names: missing };
 }
 
 async function loadDepartmentMapByName(targetConn) {
@@ -151,6 +199,8 @@ module.exports = {
   syncDepartmentsCatalog,
   syncRanksCatalog,
   syncJobTitlesCatalog,
+  ensureRanksFromGUsers,
+  missingRankNames,
   loadDepartmentMapByName,
   resolveDepartmentId,
   loadRankMapByName,

@@ -13,7 +13,8 @@
  *   6) sync:glide-mirrors (estado operativo y legal que el tablero lee)
  *   7) backfill:attorney-miss
  *   8) sync:lead-comments -- --resume
- *   9) sync:lead-conflict-case (tblLeadConflictCase, upsert desde prod)
+ *   9) sync:audit-buffers (g_usersAuditBuffer + tblLeadsAuditBuffer, solo id nuevo)
+ *  10) sync:lead-conflict-case (tblLeadConflictCase, upsert desde prod)
  *
  * Los catálogos van antes del incremental: un abogado o clínica nuevo en prod
  * tiene que existir en destino para que el remigrate resuelva la FK del lead.
@@ -22,7 +23,8 @@
  *
  * Opcionales: --with-catalogs --with-legacy-ops
  *             --skip-attorney --skip-clinics --skip-special-list --skip-users --skip-leads
- *             --skip-comments --skip-backfill --skip-mirrors --skip-conflict-case
+ *             --skip-comments --skip-backfill --skip-mirrors --skip-audit-buffers
+ *             --skip-conflict-case
  *
  * Uso:
  *   npm run sync:ops
@@ -48,6 +50,7 @@ function parseArgs(argv) {
     skipComments: argv.includes('--skip-comments'),
     skipBackfill: argv.includes('--skip-backfill'),
     skipMirrors: argv.includes('--skip-mirrors'),
+    skipAuditBuffers: argv.includes('--skip-audit-buffers'),
     skipConflict: argv.includes('--skip-conflict-case'),
     since: (() => {
       const i = argv.indexOf('--since');
@@ -123,6 +126,9 @@ function plan(opts) {
   if (!opts.skipBackfill) steps.push({ script: 'backfill:attorney-miss', args: [] });
   if (!opts.skipComments) {
     steps.push({ script: 'sync:lead-comments', args: ['--resume'] });
+  }
+  if (!opts.skipAuditBuffers) {
+    steps.push({ script: 'sync:audit-buffers', args: [] });
   }
   if (!opts.skipConflict) {
     steps.push({ script: 'sync:lead-conflict-case', args: [] });

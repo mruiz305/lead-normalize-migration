@@ -26,6 +26,7 @@
     "copy:lead-conflict-case": "node scripts/copy-legacy-ops-tables.js --only tblLeadConflictCase",
     "copy:leads-archive": "node scripts/copy-legacy-ops-tables.js --only tblLeadsArchive vtblLeadsArchive vLogReportLeadsArchive",
     "copy:g-users": "node scripts/copy-legacy-ops-tables.js --only g_users",
+    "copy:intake-level-access": "node scripts/copy-legacy-ops-tables.js --only tbl_intake_level_access",
     "truncate": "node src/run.js truncate",
     "migrate": "node src/run.js migrate",
     "migrate:sample": "node src/run.js migrate --limit 500",
@@ -47,6 +48,7 @@
     "reload:full": "node scripts/reload-full.js",
     "sync:incremental": "node scripts/sync-incremental.js",
     "sync:ops": "node scripts/sync-ops.js",
+    "sync:audit-buffers": "node scripts/sync-audit-buffers.js",
     "sync:lead-conflict-case": "node scripts/sync-lead-conflict-case.js",
     "sync:cron": "node scripts/cron-sync.js",
     "sync:daemon": "node scripts/cron-sync.js",
@@ -100,6 +102,7 @@
     "sync:user-employment": "node scripts/sync-user-employment-history.js",
     "sync:lead-status": "node scripts/sync-lead-status-history.js",
     "sync:glide-mirrors": "node scripts/sync-glide-mirrors.js",
+    "sync:glide-requests": "node scripts/sync-glide-requests.js",
     "sync:lead-comments": "node scripts/sync-lead-comments.js",
     "patch:lead-note-glide-comment-id": "node scripts/apply-lead-note-glide-comment-id.js",
     "patch:lead-status-event": "node scripts/sync-lead-status-history.js",
@@ -145,6 +148,7 @@
     "schema:dev": "npm run schema:build && npm run dev -w schema-dictionary"
   },
   "dependencies": {
+    "@glideapps/tables": "^1.0.21",
     "dotenv": "^16.0.0",
     "mysql2": "^3.0.0",
     "node-cron": "^4.6.0"
