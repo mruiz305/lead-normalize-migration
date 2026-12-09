@@ -17,15 +17,21 @@ const LEGACY_OPS_TABLES = [
   'vLogReportLeadsArchive',
   // Usuarios Glide 1:1 (el ETL lee g_users; no es la vista desde app_user)
   'g_users',
+  'g_usersAuditBuffer',
   // Cadena email (FK) + ops que el ETL lee desde TNFG_INTAKE
   'tblEmail',
   'tblEmailConfig',
   'tblEmailLog',
   'tbl_cases_by_attorney_data',
   'tblLeadsAuditBuffer',
+  // Intake specialist → pods que atiende (pod/office = email del líder). Carga manual, sin proceso en prod.
+  'tbl_intake_level_access',
 ];
 
 const DEFAULT_BATCH = Number(process.env.MIG_LEGACY_OPS_BATCH_SIZE || 5000);
+
+/** Append-only. El ciclo de 3 min copia id > MAX(id) destino; no reescribe filas viejas. */
+const AUDIT_BUFFER_TABLES = ['g_usersAuditBuffer', 'tblLeadsAuditBuffer'];
 
 async function getSourceTableType(sourceConn, tableName) {
   const src = config.source.database;
@@ -275,6 +281,48 @@ async function copyTableData(
   return copied;
 }
 
+async function syncAuditBuffers({ dryRun = false, batchSize = DEFAULT_BATCH } = {}) {
+  if (!config.hasSeparateSource) {
+    console.log(
+      'sync audit buffers: omitido (origen = destino; configura MIG_SOURCE_* distinto de MIG_TARGET_*)',
+    );
+    return;
+  }
+
+  const src = config.source.database;
+  const tgt = config.target.database;
+  console.log(`Audit buffers ${src} → ${tgt} (solo filas nuevas)\n`);
+
+  await withTarget(async (targetConn) => {
+    await withSource(async (sourceConn) => {
+      for (const table of AUDIT_BUFFER_TABLES) {
+        const pkCol = await getPrimaryKeyColumn(sourceConn, src, table);
+        if (!pkCol) throw new Error(`${table}: PK de 1 columna requerida`);
+        const [[row]] = await targetConn.query(
+          `SELECT MAX(\`${pkCol}\`) AS maxId FROM \`${tgt}\`.\`${table}\``,
+        );
+        if (row.maxId == null) {
+          throw new Error(`${table}: vacía en destino; no se recarga entera en el ciclo de 3 min`);
+        }
+        const pkMin = Number(row.maxId) + 1;
+        console.log(`→ ${table} desde ${pkCol} >= ${pkMin}`);
+        if (dryRun) {
+          const [[{ c }]] = await sourceConn.query(
+            `SELECT COUNT(*) AS c FROM \`${src}\`.\`${table}\` WHERE \`${pkCol}\` >= ?`,
+            [pkMin],
+          );
+          console.log(`  (dry-run) ${table}: ${c} filas nuevas`);
+          continue;
+        }
+        await copyTableData(sourceConn, targetConn, table, batchSize, {
+          pkMin,
+          onDuplicateKeyNoop: true,
+        });
+      }
+    });
+  });
+}
+
 function resolveTables(only) {
   if (!only?.length) return LEGACY_OPS_TABLES;
   const unknown = only.filter((t) => !LEGACY_OPS_TABLES.includes(t));
@@ -342,6 +390,8 @@ async function runCopyLegacyOpsTables({
 
 module.exports = {
   runCopyLegacyOpsTables,
+  syncAuditBuffers,
   LEGACY_OPS_TABLES,
+  AUDIT_BUFFER_TABLES,
   recreateTableFromSource,
 };

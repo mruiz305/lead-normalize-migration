@@ -30,6 +30,14 @@ describe('sync:ops plan', () => {
     assert.equal(plan(parseArgs(['--skip-special-list'])).some((s) => s.script === 'sync:special-list'), false);
   });
 
+  it('copia los buffers de auditoría en cada ciclo, salvo --skip-audit-buffers', () => {
+    assert.equal(plan(parseArgs([])).some((s) => s.script === 'sync:audit-buffers'), true);
+    assert.equal(
+      plan(parseArgs(['--skip-audit-buffers'])).some((s) => s.script === 'sync:audit-buffers'),
+      false,
+    );
+  });
+
   it('copia tblLeadConflictCase en cada ciclo, salvo --skip-conflict-case', () => {
     assert.equal(plan(parseArgs([])).some((s) => s.script === 'sync:lead-conflict-case'), true);
     assert.equal(

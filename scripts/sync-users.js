@@ -70,6 +70,11 @@ async function main() {
             `  ref_company_office: +${stats.companyOfficeCatalog.added} nuevas (${stats.companyOfficeCatalog.codes.join(', ')})`
           );
         }
+        if (stats.rankCatalog?.added) {
+          console.log(
+            `  ref_rank: +${stats.rankCatalog.added} desde g_users (${stats.rankCatalog.names.join(', ')})`
+          );
+        }
         if (stats.subOfficeCatalog) {
           console.log(
             `  ref_sub_office: ${stats.subOfficeCatalog.sourceDistinct} códigos prod` +
