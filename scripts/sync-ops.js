@@ -13,6 +13,7 @@
  *   6) sync:glide-mirrors (estado operativo y legal que el tablero lee)
  *   7) backfill:attorney-miss
  *   8) sync:lead-comments -- --resume
+ *   9) sync:lead-conflict-case (tblLeadConflictCase, upsert desde prod)
  *
  * Los catálogos van antes del incremental: un abogado o clínica nuevo en prod
  * tiene que existir en destino para que el remigrate resuelva la FK del lead.
@@ -21,7 +22,7 @@
  *
  * Opcionales: --with-catalogs --with-legacy-ops
  *             --skip-attorney --skip-clinics --skip-special-list --skip-users --skip-leads
- *             --skip-comments --skip-backfill --skip-mirrors
+ *             --skip-comments --skip-backfill --skip-mirrors --skip-conflict-case
  *
  * Uso:
  *   npm run sync:ops
@@ -47,6 +48,7 @@ function parseArgs(argv) {
     skipComments: argv.includes('--skip-comments'),
     skipBackfill: argv.includes('--skip-backfill'),
     skipMirrors: argv.includes('--skip-mirrors'),
+    skipConflict: argv.includes('--skip-conflict-case'),
     since: (() => {
       const i = argv.indexOf('--since');
       return i >= 0 ? argv[i + 1] : null;
@@ -121,6 +123,9 @@ function plan(opts) {
   if (!opts.skipBackfill) steps.push({ script: 'backfill:attorney-miss', args: [] });
   if (!opts.skipComments) {
     steps.push({ script: 'sync:lead-comments', args: ['--resume'] });
+  }
+  if (!opts.skipConflict) {
+    steps.push({ script: 'sync:lead-conflict-case', args: [] });
   }
   return steps;
 }

@@ -47,6 +47,7 @@
     "reload:full": "node scripts/reload-full.js",
     "sync:incremental": "node scripts/sync-incremental.js",
     "sync:ops": "node scripts/sync-ops.js",
+    "sync:lead-conflict-case": "node scripts/sync-lead-conflict-case.js",
     "sync:cron": "node scripts/cron-sync.js",
     "sync:daemon": "node scripts/cron-sync.js",
     "sync:watch": "node scripts/cron-sync.js",

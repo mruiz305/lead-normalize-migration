@@ -30,6 +30,14 @@ describe('sync:ops plan', () => {
     assert.equal(plan(parseArgs(['--skip-special-list'])).some((s) => s.script === 'sync:special-list'), false);
   });
 
+  it('copia tblLeadConflictCase en cada ciclo, salvo --skip-conflict-case', () => {
+    assert.equal(plan(parseArgs([])).some((s) => s.script === 'sync:lead-conflict-case'), true);
+    assert.equal(
+      plan(parseArgs(['--skip-conflict-case'])).some((s) => s.script === 'sync:lead-conflict-case'),
+      false,
+    );
+  });
+
   it('--with-catalogs no duplica el sync puntual', () => {
     const steps = plan(parseArgs(['--with-catalogs'])).map((s) => s.script);
     assert.equal(steps.includes('copy-catalogs'), true);
