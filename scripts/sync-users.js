@@ -86,15 +86,23 @@ async function main() {
       }
 
       if (dryRun) {
+        const tgt = config.target.database;
+        const [[{ pending }]] = await targetConn.query(
+          `SELECT COUNT(*) AS pending FROM \`${tgt}\`.app_user
+           WHERE is_active = 1
+             AND (id_persona IS NULL OR id_persona = 0)
+             AND email IS NOT NULL AND TRIM(email) <> ''`
+        );
         console.log('\n(dry-run) no se actualizó hierarchy, channels ni security');
-        if (stats.insertedUsers?.length) {
-          console.log(`  (dry-run) ${stats.insertedUsers.length} altas irían a SECURITY sin roles`);
-        }
+        console.log(
+          `  (dry-run) ${pending} app_user activos sin persona, más ${stats.inserted} altas,` +
+            ' irían a SECURITY sin roles'
+        );
         return;
       }
 
       if (!skipSecurity) {
-        console.log('\n  SECURITY_TNFG (altas Glide sin roles; Termed apaga / Active reactiva)…');
+        console.log('\n  SECURITY_TNFG (sin persona → alta sin roles; Termed apaga / Active reactiva)…');
         const secStats = await syncSecurityForGlideAppUsers(
           targetConn,
           stats.insertedUsers || []

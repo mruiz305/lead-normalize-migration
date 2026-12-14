@@ -1,5 +1,7 @@
 /**
- * Altas g_users → SECURITY_TNFG.users (sin roles) y espejo de is_active.
+ * g_users → SECURITY_TNFG.users (sin roles) y espejo de is_active.
+ * Cada corrida cubre las altas y también app_user que ya existía sin id_persona:
+ * si no, un usuario sincronizado antes queda fuera de security para siempre.
  * Termed/Inactive en Glide apaga la persona para que no entre; si vuelven a
  * Active y ya existía, se reactiva la misma fila (no se crea otra).
  * Misma conexión que INTAKE (mismo host). No requiere variables nuevas en .env.
@@ -23,7 +25,34 @@ function displayNameOf(u) {
 
 function isActiveHr(hrStatus) {
   if (!hrStatus) return 1;
-  return /term|inactive/i.test(String(hrStatus)) ? 0 : 1;
+  return /term|inactive|removed/i.test(String(hrStatus)) ? 0 : 1;
+}
+
+/** is_active de app_user manda; si no viene, se lee hr_status. */
+function personaActiveFlag(u) {
+  if (u.isActive === 0 || u.isActive === 1 || u.isActive === false || u.isActive === true) {
+    return u.isActive ? 1 : 0;
+  }
+  return isActiveHr(u.hrStatus);
+}
+
+/**
+ * app_user sin persona, más altas de esta corrida que todavía no están en esa lista.
+ * La fila de la base gana: trae is_active.
+ */
+function usersToProvision(unlinked, inserts) {
+  const byId = new Map();
+  for (const u of unlinked || []) {
+    const id = Number(u.idUser);
+    if (!id) continue;
+    byId.set(id, u);
+  }
+  for (const u of inserts || []) {
+    const id = Number(u.idUser);
+    if (!id || byId.has(id)) continue;
+    byId.set(id, u);
+  }
+  return [...byId.values()];
 }
 
 async function ensureExternalLink(conn, idPersona, idUser) {
@@ -73,11 +102,15 @@ async function provisionSecurityForGlideInserts(targetConn, inserts = []) {
   let linked = 0;
   let errors = 0;
 
-  for (const u of inserts) {
+  for (let i = 0; i < inserts.length; i += 1) {
+    const u = inserts[i];
+    if (inserts.length > 500 && (i + 1) % 500 === 0) {
+      console.log(`  … security ${i + 1}/${inserts.length}`);
+    }
     const email = normEmail(u.email);
     const idUser = Number(u.idUser);
     if (!email || !idUser) continue;
-    const active = isActiveHr(u.hrStatus);
+    const active = personaActiveFlag(u);
 
     try {
       const [existing] = await targetConn.query(
@@ -186,13 +219,32 @@ async function syncSecurityActiveFromAppUsers(targetConn) {
   };
 }
 
+async function loadUnlinkedAppUsers(targetConn) {
+  const tgtDb = config.target.database;
+  const [rows] = await targetConn.query(
+    `SELECT id_user AS idUser, email, display_name AS displayName,
+            hr_status AS hrStatus, is_active AS isActive
+     FROM \`${tgtDb}\`.app_user
+     WHERE is_active = 1
+       AND (id_persona IS NULL OR id_persona = 0)
+       AND email IS NOT NULL AND TRIM(email) <> ''`
+  );
+  return rows;
+}
+
 async function syncSecurityForGlideAppUsers(targetConn, inserts = []) {
-  const provision = await provisionSecurityForGlideInserts(targetConn, inserts);
+  const unlinked = await loadUnlinkedAppUsers(targetConn);
+  const provision = await provisionSecurityForGlideInserts(
+    targetConn,
+    usersToProvision(unlinked, inserts)
+  );
   const active = await syncSecurityActiveFromAppUsers(targetConn);
   return { ...provision, ...active };
 }
 
 module.exports = {
+  personaActiveFlag,
+  usersToProvision,
   provisionSecurityForGlideInserts,
   syncSecurityActiveFromAppUsers,
   syncSecurityForGlideAppUsers,
