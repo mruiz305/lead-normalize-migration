@@ -600,7 +600,9 @@ async function flushLeadBatch(targetConn, items, maps, { preserveLeadIds = null 
     audit: i.audit,
   })), graph);
 
-  const skipCreated = { skipUpdate: ['id_lead', 'created_at', 'created_by_user_id'] };
+  // La PK no se reescribe. created_at y created_by_user_id sí: en prod corrigen
+  // quién creó el lead y eso tiene que llegar a las filas que ya existían.
+  const skipPk = { skipUpdate: ['id_lead'] };
 
   await bulkUpsert(targetConn, db, 'lead_org_snapshot', [
     'id_lead',
@@ -611,7 +613,7 @@ async function flushLeadBatch(targetConn, items, maps, { preserveLeadIds = null 
     'team', 'team_name', 'team_user_id',
     'duo', 'duo_name', 'duo_user_id',
     'created_at', 'updated_at', 'created_by_user_id', 'updated_by_user_id',
-  ], items.map((i) => withFullAudit(i.orgSnapshot, i.audit)), skipCreated);
+  ], items.map((i) => withFullAudit(i.orgSnapshot, i.audit)), skipPk);
 
   await resolveAccidentCatalogIds(maps, items);
 
@@ -621,28 +623,28 @@ async function flushLeadBatch(targetConn, items, maps, { preserveLeadIds = null 
     'police_report', 'driving_rideshare', 'passenger_in_rideshare', 'passenger_count',
     'commercial_policy', 'construction', 'truck',
     'created_at', 'updated_at', 'created_by_user_id', 'updated_by_user_id',
-  ], items.map((i) => withFullAudit(i.accident, i.audit)), skipCreated);
+  ], items.map((i) => withFullAudit(i.accident, i.audit)), skipPk);
 
   await bulkUpsert(targetConn, db, 'lead_legal', [
     'id_lead', 'id_attorney', 'id_legal_status', 'ticket_attorney',
     'has_prev_attorney', 'prev_attorney_name', 'id_prev_attorney', 'is_new_attorney',
     'date_legal_accepted', 'date_legal_rejected', 'signing_at', 'date_signed', 'is_docusign',
     'created_at', 'updated_at', 'created_by_user_id', 'updated_by_user_id',
-  ], items.map((i) => withFullAudit(i.legal, i.audit)), skipCreated);
+  ], items.map((i) => withFullAudit(i.legal, i.audit)), skipPk);
 
   await bulkUpsert(targetConn, db, 'lead_clinical', [
     'id_lead', 'id_tx_location', 'id_clinical_status', 'is_telemedicine', 'requires_transportation',
     'appointment_at', 'visits', 'idot', 'ldot', 'date_clinical_accepted', 'date_clinical_rejected',
     'has_um',
     'created_at', 'updated_at', 'created_by_user_id', 'updated_by_user_id',
-  ], items.map((i) => withFullAudit(i.clinical, i.audit)), skipCreated);
+  ], items.map((i) => withFullAudit(i.clinical, i.audit)), skipPk);
 
   const injuryItems = items.filter((i) => i.injury);
   if (injuryItems.length) {
     await bulkUpsert(targetConn, db, 'lead_injury', [
       'id_lead', 'fracture', 'ambulance', 'hospital', 'hospital_name', 'xray', 'mri', 'ct_scans',
       'created_at', 'updated_at', 'created_by_user_id', 'updated_by_user_id',
-    ], injuryItems.map((i) => withFullAudit(i.injury, i.audit)), skipCreated);
+    ], injuryItems.map((i) => withFullAudit(i.injury, i.audit)), skipPk);
   }
 
   await resolveInjurySiteIds(maps, items);
@@ -657,9 +659,7 @@ async function flushLeadBatch(targetConn, items, maps, { preserveLeadIds = null 
     'id_lead', 'date_created', 'date_came_in', 'date_locked_down', 'date_dropped', 'callback_at',
     'reason_pending', 'reason_drop', 'other_drop_reason', 'lka_date',
     'created_at', 'updated_at',
-  ], items.map((i) => withTimelineAudit(i.timeline, i.audit)), {
-    skipUpdate: ['id_lead', 'created_at'],
-  });
+  ], items.map((i) => withTimelineAudit(i.timeline, i.audit)), skipPk);
 
   const partyIdByLeadSeq = await upsertPassengers(
     targetConn, db, items, graph, resolvePassengerCatalogIds, maps

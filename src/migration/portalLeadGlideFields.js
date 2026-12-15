@@ -12,8 +12,9 @@ const { transformLead, LEAD_SELECT_COLUMNS } = require('./pipeline');
  * leads quedaba invisible para el portal.
  *
  * Acá se trae de tblLeads solo lo que Glide administra en la operación: estado
- * del lead, abogado y estado legal, clínica y estado clínico, y las fechas de
- * ciclo de vida. Nada del cliente, del accidente, de la org ni de las notas.
+ * del lead, abogado y estado legal, clínica y estado clínico, las fechas de
+ * ciclo de vida, y quién creó el lead (created_at / created_by_user_id).
+ * Nada del cliente, del accidente, de la org ni de las notas.
  *
  * Reglas:
  *  · Un valor que en prod tiene texto pero no resuelve contra el catálogo
@@ -34,6 +35,8 @@ const { transformLead, LEAD_SELECT_COLUMNS } = require('./pipeline');
 const PORTAL_GLIDE_FIELDS = [
   { table: 'lead', part: 'lead', column: 'id_lead_status', index: 1, raw: 'leadStatus' },
   { table: 'lead', part: 'lead', column: 'id_stage', index: 2, raw: 'stage' },
+  { table: 'lead', part: 'lead', column: 'created_by_user_id', index: 31, raw: 'creator' },
+  { table: 'lead', part: 'lead', column: 'created_at', index: 32 },
 
   { table: 'lead_legal', part: 'legal', column: 'id_attorney', index: 1, raw: 'attorney' },
   { table: 'lead_legal', part: 'legal', column: 'id_legal_status', index: 2, raw: 'legalStatus' },
@@ -43,6 +46,8 @@ const PORTAL_GLIDE_FIELDS = [
   { table: 'lead_legal', part: 'legal', column: 'signing_at', index: 10 },
   { table: 'lead_legal', part: 'legal', column: 'date_signed', index: 11 },
   { table: 'lead_legal', part: 'legal', column: 'is_docusign', index: 12 },
+  { table: 'lead_legal', column: 'created_by_user_id', audit: 'createdByUserId', raw: 'creator' },
+  { table: 'lead_legal', column: 'created_at', audit: 'createdAt' },
 
   { table: 'lead_clinical', part: 'clinical', column: 'id_tx_location', index: 1, raw: 'txLocation' },
   { table: 'lead_clinical', part: 'clinical', column: 'id_clinical_status', index: 2, raw: 'clinicalStatus' },
@@ -52,6 +57,8 @@ const PORTAL_GLIDE_FIELDS = [
   { table: 'lead_clinical', part: 'clinical', column: 'ldot', index: 8 },
   { table: 'lead_clinical', part: 'clinical', column: 'date_clinical_accepted', index: 9 },
   { table: 'lead_clinical', part: 'clinical', column: 'date_clinical_rejected', index: 10 },
+  { table: 'lead_clinical', column: 'created_by_user_id', audit: 'createdByUserId', raw: 'creator' },
+  { table: 'lead_clinical', column: 'created_at', audit: 'createdAt' },
 
   { table: 'lead_timeline', part: 'timeline', column: 'date_came_in', index: 2 },
   { table: 'lead_timeline', part: 'timeline', column: 'date_locked_down', index: 3 },
@@ -61,12 +68,25 @@ const PORTAL_GLIDE_FIELDS = [
   { table: 'lead_timeline', part: 'timeline', column: 'reason_drop', index: 7 },
   { table: 'lead_timeline', part: 'timeline', column: 'other_drop_reason', index: 8 },
   { table: 'lead_timeline', part: 'timeline', column: 'lka_date', index: 9 },
+  { table: 'lead_timeline', column: 'created_at', audit: 'createdAt' },
+
+  { table: 'lead_accident', column: 'created_by_user_id', audit: 'createdByUserId', raw: 'creator' },
+  { table: 'lead_accident', column: 'created_at', audit: 'createdAt' },
+  { table: 'lead_org_snapshot', column: 'created_by_user_id', audit: 'createdByUserId', raw: 'creator' },
+  { table: 'lead_org_snapshot', column: 'created_at', audit: 'createdAt' },
+  { table: 'lead_injury', column: 'created_by_user_id', audit: 'createdByUserId', raw: 'creator' },
+  { table: 'lead_injury', column: 'created_at', audit: 'createdAt' },
 ];
 
 const TABLES = [...new Set(PORTAL_GLIDE_FIELDS.map((f) => f.table))];
 
 function hasText(v) {
   return v != null && String(v).trim() !== '';
+}
+
+/** created_at / created_by copiados del lead. No alcanzan para insertar una 1:1 vacía. */
+function isCreationAudit(table, column) {
+  return PORTAL_GLIDE_FIELDS.some((f) => f.table === table && f.column === column && f.audit);
 }
 
 /**
@@ -79,7 +99,7 @@ function buildPortalPatch(row, item) {
   const patch = {};
   const skipped = [];
   for (const f of PORTAL_GLIDE_FIELDS) {
-    const value = item[f.part][f.index];
+    const value = f.audit ? item.audit[f.audit] : item[f.part][f.index];
     if (f.raw && value == null && hasText(row[f.raw])) {
       skipped.push(f.column);
       continue;
@@ -111,8 +131,10 @@ async function diffPortalPatch(targetConn, idLead, patch) {
     );
     if (!rows.length) {
       // Sin fila y sin nada que poner: no es una diferencia (ver applyPortalPatch).
-      if (cols.some((c) => patch[table][c] != null)) {
-        out[table] = { missing: true, changed: cols };
+      // La fecha y el creador no justifican crear la 1:1 si Glide no trae más datos.
+      const business = cols.filter((c) => !isCreationAudit(table, c));
+      if (business.some((c) => patch[table][c] != null)) {
+        out[table] = { missing: true, changed: business };
       }
       continue;
     }
@@ -143,7 +165,7 @@ async function applyPortalPatch(targetConn, idLead, patch, diff) {
     const d = diff[table];
     if (d.missing) {
       if (table === 'lead') continue;
-      const cols = Object.keys(patch[table]);
+      const cols = Object.keys(patch[table]).filter((c) => !isCreationAudit(table, c));
       // Una fila de puros NULL no aporta nada; se crea cuando Glide tenga algo.
       if (!cols.some((c) => patch[table][c] != null)) continue;
       await targetConn.query(

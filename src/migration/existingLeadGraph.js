@@ -130,10 +130,10 @@ async function upsertPrimaryPeople(conn, db, items, graph) {
   if (toUpdate.length) {
     await bulkUpdateByPk(conn, db, 'client', 'id_client', [
       'first_name', 'last_name', 'display_name', 'date_of_birth', 'is_minor', 'preferred_language',
-      'updated_at', 'updated_by_user_id', 'id_linked_user',
+      'created_at', 'updated_at', 'created_by_user_id', 'updated_by_user_id', 'id_linked_user',
     ], toUpdate.map((i) => {
       const c = i.client;
-      return [i._clientId, c[0], c[1], c[2], c[3], c[4], c[5], c[7], c[9], c[10]];
+      return [i._clientId, c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7], c[8], c[9], c[10]];
     }));
   }
 
