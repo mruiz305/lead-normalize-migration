@@ -47,7 +47,9 @@ describe('buildPortalPatch', () => {
   it('toma solo estado, legal, clínica y fechas; nada del cliente ni del accidente', () => {
     const row = lead();
     const { patch, skipped } = buildPortalPatch(row, transformLead(row, buildMaps()));
-    assert.deepEqual(Object.keys(patch).sort(), ['lead', 'lead_clinical', 'lead_legal', 'lead_timeline']);
+    assert.deepEqual(Object.keys(patch).sort(), [
+      'lead', 'lead_accident', 'lead_clinical', 'lead_injury', 'lead_legal', 'lead_org_snapshot', 'lead_timeline',
+    ]);
     assert.equal(patch.lead.id_lead_status, 2);
     assert.equal(patch.lead.id_stage, 7);
     assert.equal(patch.lead_legal.id_attorney, 31);
@@ -87,7 +89,31 @@ describe('buildPortalPatch', () => {
     assert.equal(patch.lead_clinical.visits, 4);
     assert.equal(patch.lead_clinical.ldot, 'LD');
     assert.equal(patch.lead_timeline.lka_date, 'LKA');
-    assert.equal(PORTAL_GLIDE_FIELDS.length, 26);
+    assert.equal(PORTAL_GLIDE_FIELDS.length, 39);
+  });
+
+  it('copia quién creó el lead y la fecha, también en legal y clínica', () => {
+    const row = lead({ creator: 'creator@nofault.com' });
+    const { patch, skipped } = buildPortalPatch(row, transformLead(row, buildMaps()));
+    assert.equal(patch.lead.created_by_user_id, 502);
+    assert.equal(patch.lead.created_at, '2024-01-15 10:00:00');
+    assert.equal(patch.lead_legal.created_by_user_id, 502);
+    assert.equal(patch.lead_legal.created_at, '2024-01-15 10:00:00');
+    assert.equal(patch.lead_clinical.created_by_user_id, 502);
+    assert.equal(patch.lead_timeline.created_at, '2024-01-15 10:00:00');
+    assert.equal(patch.lead_accident.created_by_user_id, 502);
+    assert.equal(patch.lead_org_snapshot.created_at, '2024-01-15 10:00:00');
+    assert.equal(patch.lead_injury.created_by_user_id, 502);
+    assert.deepEqual(skipped, []);
+  });
+
+  it('un creator que no está en app_user no pisa el que ya tiene el portal', () => {
+    const row = lead({ creator: 'nadie@mail.com' });
+    const { patch, skipped } = buildPortalPatch(row, transformLead(row, buildMaps()));
+    assert.equal('created_by_user_id' in patch.lead, false);
+    assert.equal('created_by_user_id' in patch.lead_legal, false);
+    assert.ok(skipped.includes('created_by_user_id'));
+    assert.equal(patch.lead.created_at, '2024-01-15 10:00:00');
   });
 });
 
@@ -132,6 +158,19 @@ describe('fechas y filas 1:1', () => {
     const { patch } = buildPortalPatch(row, transformLead(row, buildMaps()));
     assert.equal(patch.lead_legal.date_signed, '2026-10-12 09:49:00');
     assert.equal(patch.lead_clinical.ldot, '2026-10-12');
+  });
+
+  it('una 1:1 que no existe no se crea solo por la fecha o el creador', async () => {
+    const conn = fakeConn([[]]);
+    const diff = await diffPortalPatch(conn, 1, {
+      lead_accident: { created_at: '2024-01-15 10:00:00', created_by_user_id: 502 },
+    });
+    assert.deepEqual(diff, {});
+    const n = await applyPortalPatch(conn, 1, {
+      lead_accident: { created_at: '2024-01-15 10:00:00', created_by_user_id: 502 },
+    }, { lead_accident: { missing: true, changed: ['created_at', 'created_by_user_id'] } });
+    assert.equal(n, 0);
+    assert.equal(conn.calls.length, 1);
   });
 
   it('una 1:1 que falta y viene toda NULL no se inserta', async () => {
