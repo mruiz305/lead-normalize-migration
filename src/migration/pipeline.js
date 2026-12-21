@@ -129,10 +129,10 @@ function resolveFk(map, value, leadId, field, rejects) {
   return id ?? null;
 }
 
-function resolveAttorneyFk(maps, value, leadId, field, rejects) {
+function resolveAttorneyFk(maps, value, leadId, field, rejects, accidentState) {
   const key = trimOrNull(value);
   if (!key) return null;
-  const id = maps.resolveAttorneyProfileId(key);
+  const id = maps.resolveAttorneyProfileId(key, accidentState);
   if (!id) rejects.push([leadId, field, key, 'catalog_miss']);
   return id ?? null;
 }
@@ -227,7 +227,7 @@ function transformLead(l, maps) {
   const leadId = l.idLead;
   const createdAt = resolveCreatedAt(l, leadId, rejects);
 
-  const idAttorney = resolveAttorneyFk(maps, l.attorney, leadId, 'attorney', rejects);
+  const idAttorney = resolveAttorneyFk(maps, l.attorney, leadId, 'attorney', rejects, l.accidentState);
   const prevAttorney = resolvePrevAttorney(maps, l.prevAttyName);
   const idTx = resolveFk(maps.txByName, l.txLocation, leadId, 'tx_location', rejects);
   const idLeadStatus = resolveLeadStatusId(maps.leadStatusByName, l.leadStatus);

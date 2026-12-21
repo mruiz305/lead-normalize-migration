@@ -1,12 +1,16 @@
 const config = require('../config');
 
 /** Quita sufijo operativo del dashboard (G:0/37 MTD (Satisfied)). Solo migración. */
+const MTD_SUFFIX = /\s+G:\d+\/\d+\s+MTD\s*\([^)]*\)\s*$/i;
+
 function normalizeAttorneyLookup(value) {
   if (value == null) return '';
   return String(value)
+    // el catálogo de prod trae NBSP y espacios dobles (id 743); \s también los cubre
+    .replace(/\s+/g, ' ')
     .trim()
     // sufijo operativo MTD del dashboard
-    .replace(/\s+G:\d+\/\d+\s+MTD\s*\([^)]*\)\s*$/i, '')
+    .replace(MTD_SUFFIX, '')
     // variante " NS" (New Source / Not Satisfied) que a veces viene en tblLeads
     .replace(/\s+NS\s*$/i, '')
     .trim();
@@ -100,6 +104,31 @@ function addLookupEntry(map, key, attorneyId, isActive) {
   }
 }
 
+/** Clave de alias: nombre normalizado + estado del accidente ('' = cualquier estado). */
+function aliasKey(name, stateName) {
+  return `${normalizeAttorneyLookup(name).toLowerCase()}|${String(stateName || '').trim().toLowerCase()}`;
+}
+
+/**
+ * Alias revisados a mano (ref_attorney_alias): nombres que tblLeads escribe distinto
+ * que refAttorneys. Sin la tabla (base vieja) sigue sin alias y lo avisa.
+ */
+async function loadAttorneyAliases(targetConn, db) {
+  const aliases = new Map();
+  try {
+    const [rows] = await targetConn.query(`
+      SELECT a.alias_name, a.id_attorney, s.state_name
+      FROM \`${db}\`.ref_attorney_alias a
+      LEFT JOIN \`${db}\`.ref_state s ON s.id_state = a.id_accident_state
+    `);
+    for (const r of rows) aliases.set(aliasKey(r.alias_name, r.state_name), r.id_attorney);
+  } catch (e) {
+    if (e.code !== 'ER_NO_SUCH_TABLE') throw e;
+    console.warn('  ⚠ falta ref_attorney_alias — aplica sql/patches/ref_attorney_alias.sql');
+  }
+  return aliases;
+}
+
 /** Mapa in-memory para resolver tblLeads.attorney → id_attorney. */
 async function loadAttorneyMap(targetConn) {
   const db = config.target.database;
@@ -113,12 +142,15 @@ async function loadAttorneyMap(targetConn) {
   for (const r of rows) {
     addLookupEntry(byName, r.display_name, r.id_attorney, r.is_active);
     const norm = normalizeAttorneyLookup(r.display_name);
-    if (norm && norm.toLowerCase() !== String(r.display_name).trim().toLowerCase()) {
+    // Un abogado de catálogo con sufijo MTD se llama así: el nombre sin sufijo es otro (id 900001 vs "(SFL)").
+    if (norm && !MTD_SUFFIX.test(r.display_name) && norm.toLowerCase() !== String(r.display_name).trim().toLowerCase()) {
       addLookupEntry(byName, norm, r.id_attorney, r.is_active);
     }
   }
+  const aliases = await loadAttorneyAliases(targetConn, db);
 
-  function resolveAttorneyId(raw) {
+  /** accidentState (nombre del estado) solo se usa para alias que dependen del estado. */
+  function resolveAttorneyId(raw, accidentState) {
     const key = String(raw == null ? '' : raw).trim();
     if (!key) return null;
     const norm = normalizeAttorneyLookup(key);
@@ -127,7 +159,7 @@ async function loadAttorneyMap(targetConn) {
       const hit = byName.get(k.toLowerCase());
       if (hit) return hit.id;
     }
-    return null;
+    return aliases.get(aliasKey(key, accidentState)) ?? aliases.get(aliasKey(key, '')) ?? null;
   }
 
   return { byName, resolveAttorneyId };
