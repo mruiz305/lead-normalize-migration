@@ -1,0 +1,13 @@
+-- Abogados que tblLeads (prod) usa pero que no existen en refAttorneys: se agregan solo a ref_attorney.
+-- ids >= 900000 reservados para estas filas: los ids de prod vienen de refAttorneys.idAttorney
+-- (AUTO_INCREMENT=893 el 2026-12-21), así que el upsert de syncAttorneyCatalog no los pisa.
+-- El sync los deja con is_active = 0 porque no vienen de prod; es lo esperado (son históricos).
+-- Sin correos ni portal, para que nada operativo los tome.
+INSERT IGNORE INTO ref_attorney
+  (id_attorney, display_name, firm_name, contract_group, internal_source, is_active, id_state,
+   is_emails_enabled, is_emails_ld_enabled, is_misc, is_standard, is_active_on_portal, updated_at)
+VALUES
+  (900001, 'Kanner & Pintaluga (SFL)', 'Kanner & Pintaluga (SFL)', 'Kanner & Pintaluga (SFL)',
+   'Manual 2026-12-21: no existe en refAttorneys', 0,
+   (SELECT id_state FROM ref_state WHERE state_name = 'Florida'),
+   0, 0, 0, 1, 0, NOW());
