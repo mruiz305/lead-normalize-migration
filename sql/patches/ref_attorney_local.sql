@@ -7,7 +7,7 @@ INSERT IGNORE INTO ref_attorney
   (id_attorney, display_name, firm_name, contract_group, internal_source, is_active, id_state,
    is_emails_enabled, is_emails_ld_enabled, is_misc, is_standard, is_active_on_portal, updated_at)
 VALUES
-  (900001, 'Kanner & Pintaluga (SFL)', 'Kanner & Pintaluga (SFL)', 'Kanner & Pintaluga (SFL)',
+  (900001, 'Kanner & Pintaluga (SFL) G:0/31 MTD (Satisfied)', 'Kanner & Pintaluga (SFL) G:0/31 MTD (Satisfied)', 'Kanner & Pintaluga (SFL) G:0/31 MTD (Satisfied)',
    'Manual 2026-12-21: no existe en refAttorneys', 0,
    (SELECT id_state FROM ref_state WHERE state_name = 'Florida'),
    0, 0, 0, 1, 0, NOW());

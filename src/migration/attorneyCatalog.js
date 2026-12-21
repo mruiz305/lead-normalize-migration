@@ -1,6 +1,8 @@
 const config = require('../config');
 
 /** Quita sufijo operativo del dashboard (G:0/37 MTD (Satisfied)). Solo migración. */
+const MTD_SUFFIX = /\s+G:\d+\/\d+\s+MTD\s*\([^)]*\)\s*$/i;
+
 function normalizeAttorneyLookup(value) {
   if (value == null) return '';
   return String(value)
@@ -8,7 +10,7 @@ function normalizeAttorneyLookup(value) {
     .replace(/\s+/g, ' ')
     .trim()
     // sufijo operativo MTD del dashboard
-    .replace(/\s+G:\d+\/\d+\s+MTD\s*\([^)]*\)\s*$/i, '')
+    .replace(MTD_SUFFIX, '')
     // variante " NS" (New Source / Not Satisfied) que a veces viene en tblLeads
     .replace(/\s+NS\s*$/i, '')
     .trim();
@@ -140,7 +142,8 @@ async function loadAttorneyMap(targetConn) {
   for (const r of rows) {
     addLookupEntry(byName, r.display_name, r.id_attorney, r.is_active);
     const norm = normalizeAttorneyLookup(r.display_name);
-    if (norm && norm.toLowerCase() !== String(r.display_name).trim().toLowerCase()) {
+    // Un abogado de catálogo con sufijo MTD se llama así: el nombre sin sufijo es otro (id 900001 vs "(SFL)").
+    if (norm && !MTD_SUFFIX.test(r.display_name) && norm.toLowerCase() !== String(r.display_name).trim().toLowerCase()) {
       addLookupEntry(byName, norm, r.id_attorney, r.is_active);
     }
   }
