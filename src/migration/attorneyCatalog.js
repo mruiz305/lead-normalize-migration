@@ -4,6 +4,8 @@ const config = require('../config');
 function normalizeAttorneyLookup(value) {
   if (value == null) return '';
   return String(value)
+    // el catálogo de prod trae NBSP y espacios dobles (id 743); \s también los cubre
+    .replace(/\s+/g, ' ')
     .trim()
     // sufijo operativo MTD del dashboard
     .replace(/\s+G:\d+\/\d+\s+MTD\s*\([^)]*\)\s*$/i, '')
@@ -100,6 +102,17 @@ function addLookupEntry(map, key, attorneyId, isActive) {
   }
 }
 
+/**
+ * Nombres que tblLeads trae escritos distinto que refAttorneys, revisados a mano
+ * (2026-12-21). Clave: nombre ya pasado por normalizeAttorneyLookup, en minúsculas.
+ */
+const ATTORNEY_ALIASES = new Map([
+  ['shinner law/brian quinn', 629], // Shiner Law/Brian Quinn
+  ['robert rubenstein (florida)', 322], // Robert Rubenstein (FL)
+  ['steinger greene & feiner (sfl/t)', 577], // Steinger, Greene & Feiner (SFL/T)
+  ['friendland & associates (illinois)', 754], // Friedland & Associates (Illinois)
+]);
+
 /** Mapa in-memory para resolver tblLeads.attorney → id_attorney. */
 async function loadAttorneyMap(targetConn) {
   const db = config.target.database;
@@ -127,7 +140,7 @@ async function loadAttorneyMap(targetConn) {
       const hit = byName.get(k.toLowerCase());
       if (hit) return hit.id;
     }
-    return null;
+    return ATTORNEY_ALIASES.get(norm.toLowerCase()) ?? null;
   }
 
   return { byName, resolveAttorneyId };
@@ -320,6 +333,7 @@ module.exports = {
   changedAttorneyIds,
   upsertCatalogRows,
   loadAttorneyMap,
+  ATTORNEY_ALIASES,
   syncAttorneyCatalog,
   migrateLegacyRefAttorneys,
 };

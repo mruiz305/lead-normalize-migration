@@ -6,6 +6,7 @@ const {
   parseStatesText,
   resolvePrimaryStateId,
   changedAttorneyIds,
+  loadAttorneyMap,
 } = require("../src/migration/attorneyCatalog");
 
 describe("normalizeAttorneyLookup", () => {
@@ -18,6 +19,36 @@ describe("normalizeAttorneyLookup", () => {
 
   it("quita sufijo NS", () => {
     assert.equal(normalizeAttorneyLookup("Jones LLC NS"), "Jones LLC");
+  });
+});
+
+describe("loadAttorneyMap.resolveAttorneyId", () => {
+  const NBSP = "\u00a0";
+  const fakeConn = {
+    query: async () => [[
+      { id_attorney: 743, display_name: `Capitol injury - Michael Kelly Injury Lawyers${NBSP}${NBSP}(Massachusetts)`, is_active: 1 },
+      { id_attorney: 629, display_name: "Shiner Law/Brian Quinn", is_active: 1 },
+      { id_attorney: 334, display_name: "Rosenberg & Rosenberg", is_active: 1 },
+    ]],
+  };
+
+  it("encuentra un nombre del catálogo con NBSP escrito con espacio normal", async () => {
+    const { resolveAttorneyId } = await loadAttorneyMap(fakeConn);
+    assert.equal(resolveAttorneyId("Capitol injury - Michael Kelly Injury Lawyers (Massachusetts)"), 743);
+  });
+
+  it("resuelve los alias revisados, también con sufijo MTD", async () => {
+    const { resolveAttorneyId } = await loadAttorneyMap(fakeConn);
+    assert.equal(resolveAttorneyId("Shinner Law/Brian Quinn"), 629);
+    assert.equal(resolveAttorneyId("Robert Rubenstein (Florida) G:0/67 MTD (Satisfied)"), 322);
+    assert.equal(resolveAttorneyId("Steinger Greene & Feiner (SFL/T)"), 577);
+    assert.equal(resolveAttorneyId("Friendland & Associates (Illinois)"), 754);
+  });
+
+  it("un nombre sin catálogo ni alias sigue dando null", async () => {
+    const { resolveAttorneyId } = await loadAttorneyMap(fakeConn);
+    assert.equal(resolveAttorneyId("Hess Will Assign"), null);
+    assert.equal(resolveAttorneyId("Rosenberg & Rosenberg (WC Florida)"), null);
   });
 });
 
