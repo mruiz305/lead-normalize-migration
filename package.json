@@ -45,6 +45,7 @@
     "sync:ref-tx-location": "node scripts/sync-ref-tx-location.js",
     "sync:special-list": "node scripts/sync-special-list.js",
     "sync:attorney-mapper": "node scripts/sync-attorney-mapper.js",
+    "sync:high-risk": "node scripts/sync-high-risk.js",
     "reload:full": "node scripts/reload-full.js",
     "sync:incremental": "node scripts/sync-incremental.js",
     "sync:ops": "node scripts/sync-ops.js",
