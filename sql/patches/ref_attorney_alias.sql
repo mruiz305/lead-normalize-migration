@@ -25,4 +25,6 @@ INSERT IGNORE INTO ref_attorney_alias (alias_name, id_accident_state, id_attorne
   ('Rubenstein (Boston)', 0, 323, 'Catálogo: Robert Rubenstein (Boston) (2026-12-21)'),
   ('Schuerger Shunnarah (Ohio)', 0, 611, 'Catálogo: Schueger Shunnarah (Ohio) (2026-12-21)'),
   ('Your Insurance Attorney (North Carolina)', 0, 418, 'Catálogo: Your Insurance Attorney (NC) (2026-12-21)'),
-  ('Your Insurance Attorney (Texas)', 0, 663, 'Catálogo: Your insurance Attorney (TX) (2026-12-21)');
+  ('Your Insurance Attorney (Texas)', 0, 663, 'Catálogo: Your insurance Attorney (TX) (2026-12-21)'),
+  ('Hess Will Assign', 0, 479, 'Hess Will Assign (New Jersey), original de Hess; NJ/FL/IL (2026-12-21)'),
+  ('Hess Will Assign', (SELECT id_state FROM ref_state WHERE state_name = 'New York'), 600, 'Accidente en New York: Hess Will Assign (New York) NS (2026-12-21)');
