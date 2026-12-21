@@ -667,16 +667,16 @@ async function flushLeadBatch(targetConn, items, maps, { preserveLeadIds = null 
 
   await upsertStaff(targetConn, db, items, graph);
 
+  // updated_at lo pone MySQL (ver DB_STAMPED_TABLES en bulkInsert.js).
   const syncRows = items.flatMap((i) => i.syncFlags.map((row) => withFullAudit(row, i.audit)));
   if (syncRows.length) {
     const colList = 'id_lead, flag_code, flag_value, created_at, updated_at, created_by_user_id, updated_by_user_id';
-    const flagPh = syncRows.map(() => '(?, ?, ?, ?, ?, ?, ?)').join(', ');
+    const flagPh = syncRows.map(() => '(?, ?, ?, ?, CURRENT_TIMESTAMP, ?, ?)').join(', ');
     await targetConn.query(
       `INSERT INTO \`${db}\`.lead_sync_flag (${colList}) VALUES ${flagPh}
        ON DUPLICATE KEY UPDATE flag_value = VALUES(flag_value),
-         updated_at = VALUES(updated_at),
          updated_by_user_id = VALUES(updated_by_user_id)`,
-      syncRows.flat()
+      syncRows.map((r) => [...r.slice(0, 4), ...r.slice(5)]).flat()
     );
   }
 
