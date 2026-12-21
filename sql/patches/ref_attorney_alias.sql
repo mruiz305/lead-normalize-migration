@@ -35,4 +35,6 @@ INSERT IGNORE INTO ref_attorney_alias (alias_name, id_accident_state, id_attorne
   ('Mike F - Texas VG Law Group', 0, 751, 'Catálogo: VG Law Group (Texas), mismo período mar-may 2026 (2026-12-21)'),
   ('Rosenberg & Rosenberg (WC Florida)', 0, 334, 'Catálogo: Rosenberg & Rosenberg, el que lleva Workers Comp (2026-12-21)'),
   ('Steinger, Greene & Feiner (SFL/S)', 0, 370, 'Catálogo: Steinger, Green & Feiner (SFL), mismas clínicas (2026-12-21)'),
-  ('Referred Out', 0, 900004, 'No es un abogado: Migration - No match (2026-12-21)');
+  ('Referred Out', 0, 900004, 'No es un abogado: Migration - No match (2026-12-21)'),
+  -- sin sufijo MTD; solo Florida para no mandar al de FL un "Robert Rubenstein" de NY/NJ
+  ('Robert Rubenstein', (SELECT id_state FROM ref_state WHERE state_name = 'Florida'), 322, 'Robert Rubenstein G:0/67 MTD = mismo contador que Robert Rubenstein (FL) G:0/67 MTD (2026-12-21)');
