@@ -22,4 +22,8 @@ VALUES
   -- leads cuyo abogado en prod no es un abogado (p. ej. "Referred Out"); se enlazan vía ref_attorney_alias
   (900004, 'Migration - No match', 'Migration - No match', 'Migration - No match',
    'Manual 2026-12-21: sin abogado real en prod', 0, NULL,
+   0, 0, 0, 1, 0, NOW()),
+  (900005, 'Keller Keller Caracas Cox and Bellucio', 'Keller Keller Caracas Cox and Bellucio', 'Keller Keller Caracas Cox and Bellucio',
+   'Manual 2026-12-21: no existe en refAttorneys', 0,
+   (SELECT id_state FROM ref_state WHERE state_name = 'Florida'),
    0, 0, 0, 1, 0, NOW());
