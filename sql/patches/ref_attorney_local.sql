@@ -10,4 +10,8 @@ VALUES
   (900001, 'Kanner & Pintaluga (SFL) G:0/31 MTD (Satisfied)', 'Kanner & Pintaluga (SFL) G:0/31 MTD (Satisfied)', 'Kanner & Pintaluga (SFL) G:0/31 MTD (Satisfied)',
    'Manual 2026-12-21: no existe en refAttorneys', 0,
    (SELECT id_state FROM ref_state WHERE state_name = 'Florida'),
+   0, 0, 0, 1, 0, NOW()),
+  (900002, 'Kanner & Pintaluga (ATL) G:0/37 MTD (Satisfied)', 'Kanner & Pintaluga (ATL) G:0/37 MTD (Satisfied)', 'Kanner & Pintaluga (ATL) G:0/37 MTD (Satisfied)',
+   'Manual 2026-12-21: no existe en refAttorneys', 0,
+   (SELECT id_state FROM ref_state WHERE state_name = 'Georgia'),
    0, 0, 0, 1, 0, NOW());
