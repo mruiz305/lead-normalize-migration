@@ -41,6 +41,7 @@ async function main() {
         l.id_lead,
         ll.id_attorney AS current_id,
         COALESCE(NULLIF(TRIM(ir.raw_value), ''), NULLIF(TRIM(src.attorney), '')) AS raw_value,
+        TRIM(src.accidentState) AS accident_state,
         ir.id_reject
       FROM \`${db}\`.\`lead\` l
       LEFT JOIN \`${db}\`.lead_legal ll ON ll.id_lead = l.id_lead
@@ -57,6 +58,7 @@ async function main() {
         l.id_lead,
         ll.id_attorney AS current_id,
         COALESCE(NULLIF(TRIM(ir.raw_value), ''), NULLIF(TRIM(src.attorney), '')) AS raw_value,
+        TRIM(src.accidentState) AS accident_state,
         ir.id_reject
       FROM \`${db}\`.import_reject ir
       JOIN \`${db}\`.\`lead\` l ON l.id_lead = ir.id_lead
@@ -84,7 +86,8 @@ async function main() {
         stillMiss += 1;
         continue;
       }
-      const resolved = resolveAttorneyId(row.raw_value);
+      // mismo estado que pipeline.js: hay alias que dependen del estado del accidente (Hess NY → 600)
+      const resolved = resolveAttorneyId(row.raw_value, row.accident_state);
       if (!resolved) {
         stillMiss += 1;
         continue;
