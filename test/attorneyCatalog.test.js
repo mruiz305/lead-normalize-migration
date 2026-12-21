@@ -43,6 +43,10 @@ describe("loadAttorneyMap.resolveAttorneyId", () => {
     assert.equal(resolveAttorneyId("Robert Rubenstein (Florida) G:0/67 MTD (Satisfied)"), 322);
     assert.equal(resolveAttorneyId("Steinger Greene & Feiner (SFL/T)"), 577);
     assert.equal(resolveAttorneyId("Friendland & Associates (Illinois)"), 754);
+    assert.equal(resolveAttorneyId("Rubenstein (Boston)"), 323);
+    assert.equal(resolveAttorneyId("Schuerger Shunnarah (Ohio)"), 611);
+    assert.equal(resolveAttorneyId("Your Insurance Attorney (North Carolina)"), 418);
+    assert.equal(resolveAttorneyId("Your Insurance Attorney (Texas)"), 663);
   });
 
   it("un nombre sin catálogo ni alias sigue dando null", async () => {

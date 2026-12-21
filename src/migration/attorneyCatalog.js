@@ -111,6 +111,10 @@ const ATTORNEY_ALIASES = new Map([
   ['robert rubenstein (florida)', 322], // Robert Rubenstein (FL)
   ['steinger greene & feiner (sfl/t)', 577], // Steinger, Greene & Feiner (SFL/T)
   ['friendland & associates (illinois)', 754], // Friedland & Associates (Illinois)
+  ['rubenstein (boston)', 323], // Robert Rubenstein (Boston)
+  ['schuerger shunnarah (ohio)', 611], // Schueger Shunnarah (Ohio)
+  ['your insurance attorney (north carolina)', 418], // Your Insurance Attorney (NC)
+  ['your insurance attorney (texas)', 663], // Your insurance Attorney (TX)
 ]);
 
 /** Mapa in-memory para resolver tblLeads.attorney → id_attorney. */
