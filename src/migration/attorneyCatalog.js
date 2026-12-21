@@ -102,20 +102,30 @@ function addLookupEntry(map, key, attorneyId, isActive) {
   }
 }
 
+/** Clave de alias: nombre normalizado + estado del accidente ('' = cualquier estado). */
+function aliasKey(name, stateName) {
+  return `${normalizeAttorneyLookup(name).toLowerCase()}|${String(stateName || '').trim().toLowerCase()}`;
+}
+
 /**
- * Nombres que tblLeads trae escritos distinto que refAttorneys, revisados a mano
- * (2026-12-21). Clave: nombre ya pasado por normalizeAttorneyLookup, en minúsculas.
+ * Alias revisados a mano (ref_attorney_alias): nombres que tblLeads escribe distinto
+ * que refAttorneys. Sin la tabla (base vieja) sigue sin alias y lo avisa.
  */
-const ATTORNEY_ALIASES = new Map([
-  ['shinner law/brian quinn', 629], // Shiner Law/Brian Quinn
-  ['robert rubenstein (florida)', 322], // Robert Rubenstein (FL)
-  ['steinger greene & feiner (sfl/t)', 577], // Steinger, Greene & Feiner (SFL/T)
-  ['friendland & associates (illinois)', 754], // Friedland & Associates (Illinois)
-  ['rubenstein (boston)', 323], // Robert Rubenstein (Boston)
-  ['schuerger shunnarah (ohio)', 611], // Schueger Shunnarah (Ohio)
-  ['your insurance attorney (north carolina)', 418], // Your Insurance Attorney (NC)
-  ['your insurance attorney (texas)', 663], // Your insurance Attorney (TX)
-]);
+async function loadAttorneyAliases(targetConn, db) {
+  const aliases = new Map();
+  try {
+    const [rows] = await targetConn.query(`
+      SELECT a.alias_name, a.id_attorney, s.state_name
+      FROM \`${db}\`.ref_attorney_alias a
+      LEFT JOIN \`${db}\`.ref_state s ON s.id_state = a.id_accident_state
+    `);
+    for (const r of rows) aliases.set(aliasKey(r.alias_name, r.state_name), r.id_attorney);
+  } catch (e) {
+    if (e.code !== 'ER_NO_SUCH_TABLE') throw e;
+    console.warn('  ⚠ falta ref_attorney_alias — aplica sql/patches/ref_attorney_alias.sql');
+  }
+  return aliases;
+}
 
 /** Mapa in-memory para resolver tblLeads.attorney → id_attorney. */
 async function loadAttorneyMap(targetConn) {
@@ -134,8 +144,10 @@ async function loadAttorneyMap(targetConn) {
       addLookupEntry(byName, norm, r.id_attorney, r.is_active);
     }
   }
+  const aliases = await loadAttorneyAliases(targetConn, db);
 
-  function resolveAttorneyId(raw) {
+  /** accidentState (nombre del estado) solo se usa para alias que dependen del estado. */
+  function resolveAttorneyId(raw, accidentState) {
     const key = String(raw == null ? '' : raw).trim();
     if (!key) return null;
     const norm = normalizeAttorneyLookup(key);
@@ -144,7 +156,7 @@ async function loadAttorneyMap(targetConn) {
       const hit = byName.get(k.toLowerCase());
       if (hit) return hit.id;
     }
-    return ATTORNEY_ALIASES.get(norm.toLowerCase()) ?? null;
+    return aliases.get(aliasKey(key, accidentState)) ?? aliases.get(aliasKey(key, '')) ?? null;
   }
 
   return { byName, resolveAttorneyId };
@@ -337,7 +349,6 @@ module.exports = {
   changedAttorneyIds,
   upsertCatalogRows,
   loadAttorneyMap,
-  ATTORNEY_ALIASES,
   syncAttorneyCatalog,
   migrateLegacyRefAttorneys,
 };
