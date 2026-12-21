@@ -33,4 +33,5 @@ INSERT IGNORE INTO ref_attorney_alias (alias_name, id_accident_state, id_attorne
   ('Mike F - Florida', 0, 640, 'Catálogo: Mike F - Florida (SGF), firma Mike F - Florida (2026-12-21)'),
   ('Mike F (Texas)', 0, 638, 'Catálogo: Mike F - Texas (2026-12-21)'),
   ('Mike F - Texas VG Law Group', 0, 751, 'Catálogo: VG Law Group (Texas), mismo período mar-may 2026 (2026-12-21)'),
-  ('Rosenberg & Rosenberg (WC Florida)', 0, 334, 'Catálogo: Rosenberg & Rosenberg, el que lleva Workers Comp (2026-12-21)');
+  ('Rosenberg & Rosenberg (WC Florida)', 0, 334, 'Catálogo: Rosenberg & Rosenberg, el que lleva Workers Comp (2026-12-21)'),
+  ('Steinger, Greene & Feiner (SFL/S)', 0, 370, 'Catálogo: Steinger, Green & Feiner (SFL), mismas clínicas (2026-12-21)');
