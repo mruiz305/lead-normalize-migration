@@ -14,4 +14,8 @@ VALUES
   (900002, 'Kanner & Pintaluga (ATL) G:0/37 MTD (Satisfied)', 'Kanner & Pintaluga (ATL) G:0/37 MTD (Satisfied)', 'Kanner & Pintaluga (ATL) G:0/37 MTD (Satisfied)',
    'Manual 2026-12-21: no existe en refAttorneys', 0,
    (SELECT id_state FROM ref_state WHERE state_name = 'Georgia'),
+   0, 0, 0, 1, 0, NOW()),
+  -- varios estados en el nombre (y en los leads): sin id_state
+  (900003, 'Capitol Injury - Scherger Shunnarah (WA, OR, NM)', 'Capitol Injury - Scherger Shunnarah (WA, OR, NM)', 'Capitol Injury - Scherger Shunnarah (WA, OR, NM)',
+   'Manual 2026-12-21: no existe en refAttorneys', 0, NULL,
    0, 0, 0, 1, 0, NOW());
