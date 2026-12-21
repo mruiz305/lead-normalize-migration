@@ -26,4 +26,8 @@ VALUES
   (900005, 'Keller Keller Caracas Cox and Bellucio', 'Keller Keller Caracas Cox and Bellucio', 'Keller Keller Caracas Cox and Bellucio',
    'Manual 2026-12-21: no existe en refAttorneys', 0,
    (SELECT id_state FROM ref_state WHERE state_name = 'Florida'),
+   0, 0, 0, 1, 0, NOW()),
+  (900006, 'Robert Dominguez (Washington)', 'Robert Dominguez (Washington)', 'Robert Dominguez (Washington)',
+   'Manual 2026-12-21: no existe en refAttorneys', 0,
+   (SELECT id_state FROM ref_state WHERE state_name = 'Washington'),
    0, 0, 0, 1, 0, NOW());
