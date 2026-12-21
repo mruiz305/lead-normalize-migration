@@ -29,4 +29,7 @@ INSERT IGNORE INTO ref_attorney_alias (alias_name, id_accident_state, id_attorne
   ('Hess Will Assign', 0, 479, 'Hess Will Assign (New Jersey), original de Hess; NJ/FL/IL (2026-12-21)'),
   ('Hess Will Assign', (SELECT id_state FROM ref_state WHERE state_name = 'New York'), 600, 'Accidente en New York: Hess Will Assign (New York) NS (2026-12-21)'),
   ('Kanner & Pintaluga (SFL)', 0, 199, 'Kanner & Pintaluga (Florida); el de sufijo G:0/31 MTD es el 900001 (2026-12-21)'),
-  ('Kanner & Pintaluga (ATL)', 0, 185, 'Kanner & Pintaluga (Georgia); el de sufijo G:0/37 MTD es el 900002 (2026-12-21)');
+  ('Kanner & Pintaluga (ATL)', 0, 185, 'Kanner & Pintaluga (Georgia); el de sufijo G:0/37 MTD es el 900002 (2026-12-21)'),
+  ('Mike F - Florida', 0, 640, 'Catálogo: Mike F - Florida (SGF), firma Mike F - Florida (2026-12-21)'),
+  ('Mike F (Texas)', 0, 638, 'Catálogo: Mike F - Texas (2026-12-21)'),
+  ('Mike F - Texas VG Law Group', 0, 751, 'Catálogo: VG Law Group (Texas), mismo período mar-may 2026 (2026-12-21)');
