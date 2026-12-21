@@ -27,4 +27,5 @@ INSERT IGNORE INTO ref_attorney_alias (alias_name, id_accident_state, id_attorne
   ('Your Insurance Attorney (North Carolina)', 0, 418, 'Catálogo: Your Insurance Attorney (NC) (2026-12-21)'),
   ('Your Insurance Attorney (Texas)', 0, 663, 'Catálogo: Your insurance Attorney (TX) (2026-12-21)'),
   ('Hess Will Assign', 0, 479, 'Hess Will Assign (New Jersey), original de Hess; NJ/FL/IL (2026-12-21)'),
-  ('Hess Will Assign', (SELECT id_state FROM ref_state WHERE state_name = 'New York'), 600, 'Accidente en New York: Hess Will Assign (New York) NS (2026-12-21)');
+  ('Hess Will Assign', (SELECT id_state FROM ref_state WHERE state_name = 'New York'), 600, 'Accidente en New York: Hess Will Assign (New York) NS (2026-12-21)'),
+  ('Kanner & Pintaluga (SFL)', 0, 199, 'Kanner & Pintaluga (Florida); el de sufijo G:0/31 MTD es el 900001 (2026-12-21)');
