@@ -23,7 +23,7 @@
     "copy:legacy-ops:parallel": "node scripts/copy-legacy-ops-parallel.js",
     "copy:tblLeads-src": "node scripts/copy-tblLeads-src.js",
     "sync:tblLeads-src": "node scripts/sync-tblLeads-src.js",
-    "copy:lead-conflict-case": "node scripts/copy-legacy-ops-tables.js --only tblLeadConflictCase",
+    "copy:lead-conflict-case": "node scripts/copy-legacy-ops-tables.js --only tblLeadConflictCase && node scripts/sync-lead-conflict-case.js",
     "copy:leads-archive": "node scripts/copy-legacy-ops-tables.js --only tblLeadsArchive vtblLeadsArchive vLogReportLeadsArchive",
     "copy:g-users": "node scripts/copy-legacy-ops-tables.js --only g_users",
     "copy:intake-level-access": "node scripts/copy-legacy-ops-tables.js --only tbl_intake_level_access",
