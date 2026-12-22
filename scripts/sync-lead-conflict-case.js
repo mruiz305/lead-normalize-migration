@@ -14,7 +14,7 @@ async function main() {
     await withTarget(async (targetConn) => {
       const s = await syncLeadConflictCase(sourceConn, targetConn, { dryRun });
       console.log(
-        `  prod: ${s.prod} · antes: ${s.before} · apartados: ${s.parked} · upsert: ${s.upserted}`,
+        `  prod: ${s.prod} · antes: ${s.before} · apartados: ${s.parked} · upsert: ${s.upserted} · sin lead migrado: ${s.sinLead}`,
       );
       if (dryRun) console.log('  (dry-run) no se escribió nada');
     });
