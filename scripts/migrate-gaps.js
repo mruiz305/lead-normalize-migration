@@ -2,6 +2,7 @@
 /**
  * Migra leads que están en tblLeads_src pero no en `lead` (huecos que --resume no ve).
  * --resume avanza por MAX(glide_id); este script cubre idLead ≤ watermark sin fila (match por glide_id).
+ * También rellena la firma de los leads que ya están pero la perdieron.
  *
  * Uso:
  *   npm run migrate:gaps
@@ -22,6 +23,7 @@ const { syncAtFaultTypeCatalog } = require('../src/migration/atFaultTypeCatalog'
 const { seedAccidentLocationTypes } = require('../src/migration/accidentLocationTypeCatalog');
 const { seedSeverityLevels } = require('../src/migration/severityLevelCatalog');
 const { syncInjurySiteCatalog } = require('../src/migration/injurySiteCatalog');
+const { fillLostSignatures } = require('../src/migration/portalLeadGlideFields');
 
 const BATCH = Number(process.env.MIG_BATCH_SIZE || 100);
 const DEST_TABLE = process.env.MIG_SOURCE_LEADS_TABLE || 'tblLeads_src';
@@ -47,6 +49,14 @@ async function main() {
 
   await withTarget(async (conn) => {
     await withSource(async (sourceConn) => {
+    const refilled = await fillLostSignatures(conn, {
+      srcTable: DEST_TABLE,
+      loadMaps: () => loadCatalogMaps(conn),
+      dryRun: opts.dryRun,
+    });
+    console.log(`Firmas perdidas ${opts.dryRun ? 'por rellenar' : 'rellenadas'}: ${refilled.length}` +
+      (refilled.length ? ` · ej. ${refilled.slice(0, 20).join(', ')}` : ''));
+
     await conn.query(`DROP TEMPORARY TABLE IF EXISTS ${TMP}`);
     await conn.query(`
       CREATE TEMPORARY TABLE ${TMP} (

@@ -309,6 +309,38 @@ async function remigratePortalOwned(readConn, targetConn, maps, portalOwned, {
   return stats;
 }
 
+/**
+ * Leads firmados en prod que en el modelo quedaron sin firma. El remigrate solo
+ * mira lo cambiado desde la última corrida: un cambio que se saltó una vez no
+ * vuelve a entrar, y sin date_signed el lead desaparece del datamart.
+ *
+ * Solo rellena: crea lead_legal si falta, o pone date_signed si está vacía.
+ * Nunca pisa un valor que el modelo ya tenga.
+ * @returns {number[]} idLead de prod reparados (o por reparar en dry-run)
+ */
+async function fillLostSignatures(targetConn, { srcTable, loadMaps, dryRun = false }) {
+  const db = config.target.database;
+  const cols = LEAD_SELECT_COLUMNS.map((c) => `s.\`${c}\``).join(', ');
+  const [rows] = await targetConn.query(
+    `SELECT ${cols}, l.id_lead AS _idLead, ll.id_lead IS NULL AS _sinFila
+     FROM \`${db}\`.\`${srcTable}\` s
+     INNER JOIN \`${db}\`.\`lead\` l ON l.glide_id = s.idLead
+     LEFT JOIN \`${db}\`.lead_legal ll ON ll.id_lead = l.id_lead
+     WHERE s.dateSigned IS NOT NULL AND ll.date_signed IS NULL`
+  );
+  if (rows.length && !dryRun) {
+    const maps = await loadMaps();
+    for (const row of rows) {
+      const legal = buildPortalPatch(row, transformLead(row, maps)).patch.lead_legal;
+      const missing = Boolean(Number(row._sinFila));
+      await applyPortalPatch(targetConn, row._idLead, { lead_legal: legal }, {
+        lead_legal: { missing, changed: ['date_signed'] },
+      });
+    }
+  }
+  return rows.map((r) => Number(r.idLead));
+}
+
 module.exports = {
   PORTAL_GLIDE_FIELDS,
   TABLES,
@@ -320,4 +352,5 @@ module.exports = {
   clockOffsetSeconds,
   wallClockToUtcMs,
   remigratePortalOwned,
+  fillLostSignatures,
 };

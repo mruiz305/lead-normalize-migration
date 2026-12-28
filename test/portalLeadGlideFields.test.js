@@ -10,6 +10,7 @@ const {
   diffPortalPatch,
   describeDiff,
   wallClockToUtcMs,
+  fillLostSignatures,
 } = require('../src/migration/portalLeadGlideFields');
 
 function lead(extra = {}) {
@@ -190,5 +191,29 @@ describe('wallClockToUtcMs', () => {
     const asDate = wallClockToUtcMs(new Date(2026, 9, 13, 19, 50, 0), -4 * 3600);
     assert.equal(asDate, utc);
     assert.equal(wallClockToUtcMs(null, 0), null);
+  });
+});
+
+describe('fillLostSignatures', () => {
+  const opts = { srcTable: 'tblLeads_src', loadMaps: async () => buildMaps() };
+  const signed = (extra) => lead({ dateSigned: '2026-10-06 15:50:01', ...extra });
+
+  it('sin lead_legal crea la fila completa; con fila solo pone date_signed', async () => {
+    const conn = fakeConn([[
+      signed({ _idLead: 681558, _sinFila: 1 }),
+      signed({ idLead: 1002, _idLead: 699571, _sinFila: 0 }),
+    ]]);
+    assert.deepEqual(await fillLostSignatures(conn, opts), [1001, 1002]);
+    assert.equal(conn.calls.length, 3);
+    assert.match(conn.calls[1].sql, /^INSERT INTO `tnfg_intake_test`.`lead_legal`/);
+    assert.ok(conn.calls[1].params.includes(31));
+    assert.match(conn.calls[2].sql, /SET `date_signed` = \?, updated_at = NOW\(\) WHERE id_lead = \?$/);
+    assert.deepEqual(conn.calls[2].params, ['2026-10-06 15:50:01', 699571]);
+  });
+
+  it('en dry-run no escribe', async () => {
+    const conn = fakeConn([[signed({ _idLead: 681558, _sinFila: 1 })]]);
+    assert.deepEqual(await fillLostSignatures(conn, { ...opts, dryRun: true }), [1001]);
+    assert.equal(conn.calls.length, 1);
   });
 });
