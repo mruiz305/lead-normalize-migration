@@ -28,6 +28,9 @@ const LEGACY_OPS_TABLES = [
   'tbl_intake_level_access',
 ];
 
+// Clave de las vistas: así la tabla materializada rechaza repetidos y el ETL la pagina por PK.
+const VIEW_KEYS = { vtblLeadsArchive: 'idLead', vLogReportLeadsArchive: 'idLead' };
+
 const DEFAULT_BATCH = Number(process.env.MIG_LEGACY_OPS_BATCH_SIZE || 5000);
 
 /** Append-only. El ciclo de 3 min copia id > MAX(id) destino; no reescribe filas viejas. */
@@ -68,6 +71,8 @@ async function materializeViewAsTable(sourceConn, targetConn, tableName) {
     const nullSql = c.IS_NULLABLE === 'NO' ? ' NOT NULL' : '';
     return `${quoteIdent(c.COLUMN_NAME)} ${c.COLUMN_TYPE}${nullSql}`;
   });
+
+  if (VIEW_KEYS[tableName]) defs.push(`PRIMARY KEY (${quoteIdent(VIEW_KEYS[tableName])})`);
 
   await targetConn.query('SET FOREIGN_KEY_CHECKS = 0');
   await targetConn.query(`DROP VIEW IF EXISTS ${quoteIdent(tgt)}.${quoteIdent(tableName)}`);
@@ -201,10 +206,15 @@ async function copyTableData(
   const rowPlaceholder = `(${cols.map(() => '?').join(', ')})`;
 
   let copied = 0;
-  let offset = 0;
+  // Sin PK no se pagina: LIMIT/OFFSET sin orden fijo repite unas filas y salta otras.
+  const stream = pkCol
+    ? null
+    : sourceConn.connection.query(`SELECT * FROM \`${src}\`.\`${tableName}\``).stream({ highWaterMark: 1000 });
+  const reader = stream?.[Symbol.asyncIterator]();
+  let pending = [];
   let lastPk = pkMin != null ? pkMin - 1 : null;
 
-  while (copied < totalRows) {
+  while (stream || copied < totalRows) {
     let rows;
     if (pkCol) {
       const rangeMaxClause = pkMax != null ? ` AND \`${pkCol}\` <= ?` : '';
@@ -223,12 +233,12 @@ async function copyTableData(
       );
       rows = batch;
     } else {
-      const [batch] = await sourceConn.query(
-        `SELECT * FROM \`${src}\`.\`${tableName}\` LIMIT ? OFFSET ?`,
-        [effectiveBatch, offset],
-      );
-      rows = batch;
-      offset += effectiveBatch;
+      while (pending.length < effectiveBatch) {
+        const { value, done } = await reader.next();
+        if (done) break;
+        pending.push(value);
+      }
+      rows = pending.splice(0, effectiveBatch);
     }
 
     if (!rows.length) break;
@@ -265,8 +275,10 @@ async function copyTableData(
         console.log(
           `\n  · ${tableName}: packet too large → retry batch ${effectiveBatch}`,
         );
-        continue; // re-fetch same pk window with smaller batch
+        pending = rows.concat(pending);
+        continue; // mismas filas con batch más chico (con PK se vuelven a leer)
       }
+      if (stream) sourceConn.destroy(); // consulta a medias: la conexión no se puede reusar
       throw err;
     }
 
@@ -394,4 +406,5 @@ module.exports = {
   LEGACY_OPS_TABLES,
   AUDIT_BUFFER_TABLES,
   recreateTableFromSource,
+  copyTableData,
 };
