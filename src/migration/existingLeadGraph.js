@@ -3,6 +3,7 @@ const { withFullAudit } = require('./leadAudit');
 
 const PARTY_INJURED = 1;
 const PARTY_CO_PASSENGER = 2;
+const STAFF_INTAKE = 2;
 const GLIDE_NOTE_TYPES = ['intake', 'accident', 'hospital'];
 
 function ph(ids) {
@@ -14,6 +15,7 @@ function emptyGraph() {
     primaryByLead: new Map(),
     passengerByLeadSeq: new Map(),
     staffByLeadKind: new Map(),
+    reassignedIntake: new Set(),
     insByLeadRoleSeq: new Map(),
     noteByLeadType: new Map(),
     rejectByLeadField: new Map(),
@@ -56,7 +58,12 @@ async function loadExistingLeadGraph(conn, db, leadIds) {
     leadIds
   );
   for (const r of staff) {
-    rememberFirst(g.staffByLeadKind, `${Number(r.id_lead)}:${Number(r.id_staff_kind)}`, Number(r.id_lead_staff));
+    const key = `${Number(r.id_lead)}:${Number(r.id_staff_kind)}`;
+    // El sync escribe un solo intaker por lead: una segunda fila es una reasignación del portal.
+    if (Number(r.id_staff_kind) === STAFF_INTAKE && g.staffByLeadKind.has(key)) {
+      g.reassignedIntake.add(Number(r.id_lead));
+    }
+    rememberFirst(g.staffByLeadKind, key, Number(r.id_lead_staff));
   }
 
   const [ins] = await conn.query(
@@ -304,6 +311,8 @@ async function upsertStaff(conn, db, items, graph) {
   for (const item of items) {
     for (const r of item.staff || []) {
       const kind = r[1];
+      // Reescribir la fila más antigua reactivaría al intaker que el portal ya retiró.
+      if (kind === STAFF_INTAKE && graph.reassignedIntake.has(Number(item._leadId))) continue;
       const existingId = graph.staffByLeadKind.get(`${item._leadId}:${kind}`);
       const audited = [...withFullAudit(r, item.audit), 1];
       if (existingId) {
