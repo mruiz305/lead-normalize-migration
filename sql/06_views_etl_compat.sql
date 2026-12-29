@@ -301,5 +301,7 @@ SELECT email FROM (
   UNION ALL SELECT 'ccajin@305nofault.com'
   UNION ALL SELECT 'christiand@305nofault.com'
   UNION ALL SELECT 'miodrag.zivanovic@toptal.com'
+  UNION ALL SELECT 'lfonseca@305nofault.com'
+  UNION ALL SELECT 'fonseca_lafm@hotmail.com'
   UNION ALL SELECT 'mruiz@305nofault.com'
 ) t1;
