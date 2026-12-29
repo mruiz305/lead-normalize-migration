@@ -365,7 +365,8 @@ LEFT JOIN LATERAL (
   SELECT
     MAX(CASE WHEN id_staff_kind = 1 THEN staff_key END) AS submitter_key,
     MAX(CASE WHEN id_staff_kind = 1 THEN staff_display_name END) AS submitter_name,
-    MAX(CASE WHEN id_staff_kind = 2 THEN staff_key END) AS intake_key,
+    -- Solo el intaker vigente: al reasignar, el portal deja los anteriores con is_active = 0 y sin assigned_at.
+    MAX(CASE WHEN id_staff_kind = 2 AND assigned_at IS NOT NULL AND is_active = 1 THEN staff_key END) AS intake_key,
     MAX(CASE WHEN id_staff_kind = 3 THEN staff_key END) AS creator_key,
     MAX(CASE WHEN id_staff_kind = 4 THEN staff_key END) AS updater_key
   FROM lead_staff

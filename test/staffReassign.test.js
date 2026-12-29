@@ -1,6 +1,8 @@
 require("./helpers/env");
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
+const { readFileSync } = require("node:fs");
+const { join } = require("node:path");
 const { loadExistingLeadGraph, upsertStaff } = require("../src/migration/existingLeadGraph");
 
 const LEAD = 725418;
@@ -52,5 +54,13 @@ describe("intaker reasignado en el portal", () => {
     assert.equal(writes.length, 2);
     assert.match(writes[1].sql, /^INSERT/);
     assert.ok(writes[1].params.includes("anterior@test.com"));
+  });
+});
+
+describe("v_tblLeads", () => {
+  it("intakeSpecialist sale solo del intaker vigente", () => {
+    const sql = readFileSync(join(__dirname, "../sql/03_view_tblLeads_flat.sql"), "utf8");
+    const intakeKey = sql.split("\n").find((line) => line.includes("AS intake_key"));
+    assert.match(intakeKey, /id_staff_kind = 2 AND assigned_at IS NOT NULL AND is_active = 1 THEN staff_key/);
   });
 });
