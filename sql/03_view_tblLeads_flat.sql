@@ -11,6 +11,7 @@
 -- idLead = lead.glide_id (id de prod/Glide) para que el datamart compare 1:1.
 -- Leads solo-portal (glide_id NULL) no entran: 3 de esos id_lead chocan con
 -- glide_id de otro lead, y el tablero de prod no los tiene hasta el espejo.
+-- En los leads del portal id_acc es el id_lead interno del padre; idAcc lleva su id de Glide, como prod.
 -- Aplicar: npm run apply-views
 -- =============================================================================
 
@@ -265,7 +266,7 @@ SELECT
   sync.lockDownEmailProccesed,
   sync.cameInEmailProccesed,
   sync.droppedEmailProccesed,
-  l.id_acc AS idAcc,
+  IF(l.origin = 'PORTAL', padre.glide_id, l.id_acc) AS idAcc,
   l.id_lead_old AS idLeadOld,
   CAST(NULL AS CHAR) AS `LD Sent`,
   c_inj.display_name AS `Client Name`,
@@ -282,6 +283,7 @@ SELECT
   l.requested_drop AS requestedDrop
 
 FROM `lead` l
+LEFT JOIN `lead` padre ON padre.id_lead = l.id_acc AND l.origin = 'PORTAL'
 LEFT JOIN tblLeads_src src ON src.idLead = l.glide_id
 LEFT JOIN lead_org_snapshot org ON org.id_lead = l.id_lead
 LEFT JOIN refLeadStatus rls ON rls.idLeadStatus = l.id_lead_status
