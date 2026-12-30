@@ -6,6 +6,7 @@ const config = require("../../src/config");
 const { withTarget, closeAll } = require("../../src/db");
 const { loadCatalogMaps } = require("../../src/migration/maps");
 const { runMigration, transformLead, flushLeadBatch } = require("../../src/migration/pipeline");
+const { syncIntakeFromProd } = require("../../src/migration/intakeFromProd");
 const { seedSeverityLevels } = require("../../src/migration/severityLevelCatalog");
 const { seedAccidentLocationTypes } = require("../../src/migration/accidentLocationTypeCatalog");
 const {
@@ -243,6 +244,52 @@ describe("incremental remigrate", () => {
       const [[clients]] = await conn.query(`SELECT COUNT(*) AS n FROM \`${db}\`.client`);
       assert.equal(Number(leads.n), 10);
       assert.equal(Number(clients.n), clientsBefore);
+    });
+  });
+
+  it("lleva al portal el último intaker puesto en prod, y repetirlo no cambia nada", async () => {
+    await migrateAll();
+    await withTarget(async (conn) => {
+      const source = config.source;
+      config.source = { ...(source || {}), database: db };
+      try {
+        const [[lead]] = await conn.query(`SELECT id_lead FROM \`${db}\`.\`lead\` WHERE glide_id = 1001`);
+        const id = Number(lead.id_lead);
+        await conn.query(`DELETE FROM \`${db}\`.lead_staff WHERE id_lead = ? AND id_staff_kind = 2`, [id]);
+        await conn.query(
+          `INSERT INTO \`${db}\`.lead_staff (id_lead, id_staff_kind, staff_key, assigned_at)
+           VALUES (?, 2, 'viejo@x.com', NOW() - INTERVAL 2 HOUR)`, [id]);
+        await conn.query(`DROP TABLE IF EXISTS \`${db}\`.tblLeadsAuditBuffer`);
+        await conn.query(`CREATE TABLE \`${db}\`.tblLeadsAuditBuffer (id INT AUTO_INCREMENT PRIMARY KEY, idLead INT,
+          updatedAt DATETIME, operation VARCHAR(10), oldData JSON, newData JSON)`);
+        const audit = (min, from, to) => conn.query(
+          `INSERT INTO \`${db}\`.tblLeadsAuditBuffer (idLead, updatedAt, operation, oldData, newData)
+           VALUES (1001, NOW() - INTERVAL ? MINUTE, 'UPDATE', JSON_OBJECT('intakeSpecialist', ?), JSON_OBJECT('intakeSpecialist', ?))`,
+          [min, from, to]);
+        const run = (dryRun = false) =>
+          syncIntakeFromProd(conn, conn, { userByEmail: new Map() }, { since: "2026-01-01 00:00:00", dryRun });
+        const rows = async () => (await conn.query(
+          `SELECT staff_key, is_active, assigned_at IS NOT NULL AS dated FROM \`${db}\`.lead_staff
+           WHERE id_lead = ? AND id_staff_kind = 2 ORDER BY id_lead_staff`, [id]))[0]
+          .map((r) => `${r.staff_key}:${r.is_active}:${r.dated}`);
+
+        await audit(30, "viejo@x.com", "medio@x.com");
+        await audit(20, "medio@x.com", "nuevo@x.com");
+        await audit(10, "nuevo@x.com", "nuevo@x.com");
+        assert.equal((await run(true)).changed, 1);
+        assert.deepEqual(await rows(), ["viejo@x.com:1:1"]);
+        assert.equal((await run()).changed, 1);
+        assert.deepEqual(await rows(), ["viejo@x.com:0:0", "nuevo@x.com:1:1"]);
+        assert.equal((await run()).changed, 0);
+
+        await audit(5, "nuevo@x.com", null);
+        assert.equal((await run()).changed, 1);
+        assert.deepEqual(await rows(), ["viejo@x.com:0:0", "nuevo@x.com:0:0"]);
+        assert.equal((await run()).changed, 0);
+      } finally {
+        config.source = source;
+        await conn.query(`DROP TABLE IF EXISTS \`${db}\`.tblLeadsAuditBuffer`);
+      }
     });
   });
 });
