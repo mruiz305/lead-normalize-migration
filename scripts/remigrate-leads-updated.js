@@ -11,6 +11,9 @@
  *   default      TNFG_INTAKE.tblLeads_src
  *   --from-prod  dbProduction.tblLeads
  *
+ * El intaker cambiado en prod se lleva aparte, para leads GLIDE y PORTAL.
+ * Ver src/migration/intakeFromProd.js.
+ *
  * lead_org_snapshot se reconstruye desde columnas org de tblLeads
  * (officeLabel, region, pod, team, duo…). No se toma de g_users.
  *
@@ -36,6 +39,7 @@ const { seedAccidentLocationTypes } = require('../src/migration/accidentLocation
 const { seedSeverityLevels } = require('../src/migration/severityLevelCatalog');
 const { syncInjurySiteCatalog } = require('../src/migration/injurySiteCatalog');
 const { remigratePortalOwned, clockOffsetSeconds } = require('../src/migration/portalLeadGlideFields');
+const { syncIntakeFromProd } = require('../src/migration/intakeFromProd');
 
 const BATCH = Number(process.env.MIG_BATCH_SIZE || 100);
 const DEST_TABLE = process.env.MIG_SOURCE_LEADS_TABLE || 'tblLeads_src';
@@ -252,6 +256,16 @@ async function runPortalOwned(readConn, targetConn, maps, portalOwned, opts, dry
   return stats;
 }
 
+async function runIntakeFromProd(targetConn, maps, opts) {
+  if (!config.hasSeparateSource) return;
+  console.log(`\nPaso 4: intaker cambiado en prod${opts.dryRun ? ' (dry-run)' : ''}…`);
+  const stats = await syncIntakeFromProd(sourcePool, targetConn, maps, opts);
+  console.log(`  ✓ ${stats.reviewed} revisados · ${stats.changed} con intaker nuevo`);
+  for (const s of stats.samples) {
+    console.log(`    · glide ${s.glideId} → id_lead ${s.idLead}: ${s.intake ?? '(sin intaker)'}`);
+  }
+}
+
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
   if (!opts.since) {
@@ -304,10 +318,11 @@ async function main() {
       console.log(`  resto del modelo (intactos): ${keep.c}\n`);
 
       if (opts.dryRun) {
+        const maps = await loadCatalogMaps(targetConn);
         if (portalOwned.size) {
-          const maps = await loadCatalogMaps(targetConn);
           await runPortalOwned(opts.fromProd ? sourceConn : targetConn, targetConn, maps, portalOwned, opts, true);
         }
+        await runIntakeFromProd(targetConn, maps, opts);
         console.log('(dry-run) no se actualizó nada');
         return;
       }
@@ -357,6 +372,7 @@ async function main() {
       if (portalOwned.size) {
         await runPortalOwned(opts.fromProd ? sourceConn : targetConn, targetConn, maps, portalOwned, opts, false);
       }
+      await runIntakeFromProd(targetConn, maps, opts);
     } finally {
       if (sourceConn) sourceConn.release();
     }
